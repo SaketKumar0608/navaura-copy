@@ -54,32 +54,36 @@ export default function HydrationPage() {
   const [customMl, setCustomMl] = useState('');
   const [flash, setFlash] = useState('');
 
-  function addWater(ml: number) {
-    const newRecord: HydrationLogRecord = {
-      id: crypto.randomUUID(),
-      amount_ml: ml,
-      beverage_type: 'water',
-      logged_at: new Date().toISOString(),
-    };
-    const updated = [newRecord, ...logs];
-    setLogs(updated);
-    saveToStorage(updated);
-    setFlash(`+${ml} mL logged ✓`);
-    setTimeout(() => setFlash(''), 2000);
-
-    fetch('/api/hydration', {
+  async function addWater(ml: number): Promise<boolean> {
+    try {
+      const response = await fetch('/api/hydration', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ amountMl: ml, beverageType: 'water' }),
-    }).catch(() => {});
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success || !result.data?.id) {
+        throw new Error(result.error || 'The hydration record could not be saved.');
+      }
+
+      const updated = [result.data as HydrationLogRecord, ...logs];
+      setLogs(updated);
+      saveToStorage(updated);
+      setFlash(`+${ml} mL saved ✓`);
+      setTimeout(() => setFlash(''), 2500);
+      return true;
+    } catch {
+      setFlash('Could not save your water entry. Please try again.');
+      setTimeout(() => setFlash(''), 3500);
+      return false;
+    }
   }
 
-  function handleCustomAdd(e: React.FormEvent) {
+  async function handleCustomAdd(e: React.FormEvent) {
     e.preventDefault();
     const val = Number(customMl);
     if (val > 0) {
-      addWater(val);
-      setCustomMl('');
+      if (await addWater(val)) setCustomMl('');
     }
   }
 
@@ -119,7 +123,7 @@ export default function HydrationPage() {
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={() => addWater(250)}
+                onClick={() => { void addWater(250); }}
                 className="rounded-full bg-white text-[#292628] border border-white px-5 py-3 text-xs font-bold shadow-xs hover:shadow-md transition active:scale-95 flex items-center gap-1.5"
               >
                 <Plus className="h-3.5 w-3.5 text-[#C9969A]" />
@@ -127,7 +131,7 @@ export default function HydrationPage() {
               </button>
               <button
                 type="button"
-                onClick={() => addWater(500)}
+                onClick={() => { void addWater(500); }}
                 className="rounded-full bg-[#292628] text-white px-5 py-3 text-xs font-bold shadow-md hover:bg-[#4E4445] transition active:scale-95 flex items-center gap-1.5"
               >
                 <Plus className="h-3.5 w-3.5 text-[#EBC5D7]" />
@@ -137,7 +141,7 @@ export default function HydrationPage() {
           </div>
 
           {flash && (
-            <div className="mt-4 text-center text-xs font-bold text-emerald-800 bg-emerald-50/90 rounded-2xl py-2 border border-emerald-200 animate-fade-in">
+            <div role="status" className={`mt-4 text-center text-xs font-bold rounded-2xl py-2 border animate-fade-in ${flash.startsWith('Could not') ? 'text-rose-800 bg-rose-50/90 border-rose-200' : 'text-emerald-800 bg-emerald-50/90 border-emerald-200'}`}>
               {flash}
             </div>
           )}

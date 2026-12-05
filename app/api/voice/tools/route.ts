@@ -72,10 +72,12 @@ export type VoiceToolPayload = {
 };
 
 export async function POST(request: Request) {
+  const requestId = crypto.randomUUID();
+  let requestedTool = 'unknown';
   try {
     const body: VoiceToolPayload = await request.json();
     const { toolName, parameters = {}, clientContext } = body;
-    const requestId = crypto.randomUUID();
+    requestedTool = typeof toolName === 'string' ? toolName : 'unknown';
 
     if (!toolName) {
       return NextResponse.json({ success: false, error: 'toolName is required' }, { status: 400 });
@@ -84,10 +86,17 @@ export async function POST(request: Request) {
     const supabase = await createClient();
     const {
       data: { user },
+      error: authError,
     } = await supabase.auth.getUser();
 
-    // The browser cannot force demo mode or choose which account's records are queried.
-    const isDemo = !user;
+    if (!user) {
+      console.warn('[voice-tools] Authentication required', { requestId, toolName: requestedTool, authCode: authError?.code || undefined });
+      return NextResponse.json({ success: false, error: 'Sign in to use saved health information.', requestId }, { status: 401 });
+    }
+
+    // Health records are always read from the authenticated account; browser
+    // supplied demo arrays are never accepted as records or write confirmations.
+    const isDemo = false;
     const timeZone = normalizeTimeZone(clientContext?.timeZone);
     const todayBounds = getLocalDayBounds(new Date(), timeZone);
 
@@ -111,7 +120,7 @@ export async function POST(request: Request) {
         .eq('user_id', user.id);
 
       if (error) {
-        console.error('[voice-tools] Supabase query failed', { requestId, operation: 'resolve_child', table: 'babies', code: error.code, message: error.message, details: error.details, hint: error.hint });
+        console.error('[voice-tools] Supabase query failed', { requestId, operation: 'resolve_child', table: 'babies', code: error.code, message: error.message });
         throw new Error('Unable to retrieve child profiles.');
       }
       if (!babies || babies.length === 0) return null;
@@ -176,7 +185,10 @@ export async function POST(request: Request) {
           .eq('id', user.id)
           .maybeSingle();
 
-        if (error) return NextResponse.json({ success: false, error: 'Unable to retrieve your profile.' }, { status: 500 });
+        if (error) {
+          console.error('[voice-tools] Supabase query failed', { requestId, operation: 'get_mother_profile', table: 'profiles', code: error.code, message: error.message });
+          return NextResponse.json({ success: false, error: 'Unable to retrieve your profile.', requestId }, { status: 503 });
+        }
 
         const age = profile?.postpartum_date ? calculatePostpartumAge(profile.postpartum_date) : null;
 
@@ -218,11 +230,16 @@ export async function POST(request: Request) {
           return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
         }
 
-        const { data: babies } = await supabase
+        const { data: babies, error } = await supabase
           .from('babies')
           .select('*')
           .eq('user_id', user.id)
           .order('created_at', { ascending: true });
+
+        if (error) {
+          console.error('[voice-tools] Supabase query failed', { requestId, operation: 'get_children', table: 'babies', code: error.code, message: error.message });
+          return NextResponse.json({ success: false, error: 'Saved child profiles are temporarily unavailable.', requestId }, { status: 503 });
+        }
 
         const formatted = (babies || []).map((b: { id: string; name: string; birth_date: string; birth_weight_kg?: number | null; complications?: string | null }) => {
           const age = calculateBabyAge(b.birth_date);
@@ -313,8 +330,8 @@ export async function POST(request: Request) {
 
         const { data: logs, error } = await query;
         if (error) {
-          console.error('[voice-tools] Supabase query failed', { requestId, operation: 'get_feeding_history', table: 'feeding_logs', code: error.code, message: error.message, details: error.details, hint: error.hint });
-          return NextResponse.json({ success: false, error: 'Saved feeding records are temporarily unavailable.' }, { status: 503 });
+          console.error('[voice-tools] Supabase query failed', { requestId, operation: 'get_feeding_history', table: 'feeding_logs', code: error.code, message: error.message });
+          return NextResponse.json({ success: false, error: 'Saved feeding records are temporarily unavailable.', requestId }, { status: 503 });
         }
 
         return NextResponse.json({
@@ -435,8 +452,8 @@ export async function POST(request: Request) {
           .single();
 
         if (error) {
-          console.warn('feeding_logs insert notice:', error.message);
-          return NextResponse.json({ success: false, error: 'The feeding record could not be saved. Please try again.' }, { status: 500 });
+          console.error('[voice-tools] Supabase insert failed', { requestId, operation: 'log_feeding', table: 'feeding_logs', code: error.code, message: error.message });
+          return NextResponse.json({ success: false, error: 'The feeding record could not be saved. Please try again.', requestId }, { status: 503 });
         }
 
         return NextResponse.json({
@@ -487,7 +504,7 @@ export async function POST(request: Request) {
         const amount_ml = typeof parameters.amount_ml === 'number' ? parameters.amount_ml : Number(parameters.amount_ml);
         const beverage_type = typeof parameters.beverage_type === 'string' ? parameters.beverage_type : 'water';
 
-        if (!amount_ml || amount_ml <= 0) {
+        if (!Number.isFinite(amount_ml) || amount_ml <= 0) {
           return NextResponse.json({ success: false, error: 'Please specify a valid water amount in ml.' }, { status: 400 });
         }
 
@@ -524,10 +541,12 @@ export async function POST(request: Request) {
           .single();
 
         if (error) {
+          console.error('[voice-tools] Supabase insert failed', { requestId, operation: 'log_hydration', table: 'hydration_logs', code: error.code, message: error.message });
           return NextResponse.json({
             success: false,
             error: 'The hydration record could not be saved. Please try again.',
-          }, { status: 500 });
+            requestId,
+          }, { status: 503 });
         }
 
         return NextResponse.json({
@@ -627,7 +646,11 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: `Unknown tool: ${toolName}` }, { status: 400 });
     }
   } catch (err) {
-    console.error('Voice tool execution error:', err);
-    return NextResponse.json({ success: false, error: 'Internal tool execution error' }, { status: 500 });
+    console.error('[voice-tools] Tool execution failed', {
+      requestId,
+      toolName: requestedTool,
+      errorName: err instanceof Error ? err.name : 'UnknownError',
+    });
+    return NextResponse.json({ success: false, error: 'The requested health action could not be completed.', requestId }, { status: 500 });
   }
 }

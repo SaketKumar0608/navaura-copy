@@ -18,8 +18,6 @@ function logDatabaseFailure(operation: string, table: string, error: DatabaseErr
     table,
     code: dbError.code || 'unknown',
     message: dbError.message || (error instanceof Error ? error.message : 'Unknown database error'),
-    details: dbError.details || undefined,
-    hint: dbError.hint || undefined,
   });
 }
 

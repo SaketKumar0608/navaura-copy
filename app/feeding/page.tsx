@@ -43,6 +43,7 @@ export default function FeedingPage() {
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const currentChildId = selectedChildId || selectedChild?.id || '';
 
@@ -57,6 +58,7 @@ export default function FeedingPage() {
     if (!currentChildId) return;
     setLoading(true);
     setSaved(false);
+    setSaveError('');
 
     const newRecord: FeedingLogRecord = {
       id: crypto.randomUUID(),
@@ -69,12 +71,8 @@ export default function FeedingPage() {
       logged_at: new Date().toISOString(),
     };
 
-    const updated = [newRecord, ...allLogs];
-    setAllLogs(updated);
-    saveToStorage(updated);
-
     try {
-      await fetch('/api/feeding', {
+      const response = await fetch('/api/feeding', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -86,13 +84,30 @@ export default function FeedingPage() {
           notes,
         }),
       });
-    } catch {}
+      const result = await response.json();
+      if (!response.ok || !result.success || !result.data?.id) {
+        throw new Error(result.error || 'The feeding record could not be saved.');
+      }
 
-    setFoodName('');
-    setNotes('');
-    setSaved(true);
-    setLoading(false);
-    setTimeout(() => setSaved(false), 2000);
+      const savedRecord: FeedingLogRecord = {
+        ...newRecord,
+        id: result.data.id,
+        child_id: result.data.baby_id,
+        logged_at: result.data.logged_at,
+      };
+      const updated = [savedRecord, ...allLogs];
+      setAllLogs(updated);
+      saveToStorage(updated);
+
+      setFoodName('');
+      setNotes('');
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'The feeding record could not be saved.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   function deleteLog(id: string) {
@@ -208,6 +223,7 @@ export default function FeedingPage() {
               <Plus className="h-4 w-4 text-[#EBC5D7]" />
               {loading ? 'Logging...' : saved ? '✓ Feeding Record Saved!' : 'Save Feeding Record'}
             </button>
+            {saveError && <p role="alert" className="text-center text-xs font-semibold text-rose-700">{saveError}</p>}
           </form>
         </section>
 

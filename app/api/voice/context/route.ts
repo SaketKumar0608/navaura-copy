@@ -14,11 +14,22 @@ interface BabyRecord {
 }
 
 export async function GET() {
+  const requestId = crypto.randomUUID();
   try {
     const supabase = await createClient();
     const {
       data: { user },
+      error: authError,
     } = await supabase.auth.getUser();
+
+    if (authError && user) {
+      console.warn('[voice-context] Authentication lookup failed', { requestId, authCode: authError.code || undefined });
+      return NextResponse.json({ success: false, error: 'Unable to verify your session.', requestId }, { status: 503 });
+    }
+
+    if (!user) {
+      return NextResponse.json({ success: false, authenticated: false, error: 'Sign in to retrieve saved health information.', requestId }, { status: 401 });
+    }
 
     // If authenticated in Supabase, load DB records
     if (user) {
@@ -29,6 +40,19 @@ export async function GET() {
         supabase.from('meals').select('id, food_name, created_at, analysis').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5),
         supabase.from('wellness_logs').select('energy_rating, rest_rating, mood_rating, notes, logged_at').eq('user_id', user.id).order('logged_at', { ascending: false }).limit(1),
       ]);
+
+      for (const [table, error] of [
+        ['profiles', profileRes.error],
+        ['babies', babiesRes.error],
+        ['hydration_logs', hydrationRes.error],
+        ['meals', mealsRes.error],
+        ['wellness_logs', wellnessRes.error],
+      ] as const) {
+        if (error) {
+          console.error('[voice-context] Supabase query failed', { requestId, table, code: error.code, message: error.message });
+          return NextResponse.json({ success: false, error: 'Saved health information is temporarily unavailable.', requestId }, { status: 503 });
+        }
+      }
 
       const profile = profileRes.data;
       const babies: BabyRecord[] = (babiesRes.data || []) as BabyRecord[];
@@ -60,6 +84,7 @@ export async function GET() {
 
       return NextResponse.json({
         success: true,
+        requestId,
         authenticated: true,
         userId: user.id,
         mother: {
@@ -79,16 +104,8 @@ export async function GET() {
       });
     }
 
-    // Unauthenticated fallback response
-    return NextResponse.json({
-      success: true,
-      authenticated: false,
-      mother: null,
-      children: [],
-      date: new Date().toISOString(),
-    });
   } catch (err) {
-    console.error('Voice context error:', err);
-    return NextResponse.json({ success: false, error: 'Failed to retrieve voice context' }, { status: 500 });
+    console.error('[voice-context] Unexpected failure', { requestId, errorName: err instanceof Error ? err.name : 'UnknownError' });
+    return NextResponse.json({ success: false, error: 'Failed to retrieve voice context', requestId }, { status: 500 });
   }
 }

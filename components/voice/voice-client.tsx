@@ -29,9 +29,10 @@ const VOICE_SUGGESTIONS = [
 
 interface VapiClientInstance {
   on: (event: string, callback: (...args: unknown[]) => void) => void;
-  start: (assistantIdOrConfig: string | Record<string, unknown>) => Promise<unknown>;
+  start: (assistantIdOrConfig: string | Record<string, unknown>, overrides?: Record<string, unknown>) => Promise<unknown | null>;
   stop: () => Promise<void>;
   setMuted: (muted: boolean) => void;
+  isMuted: () => boolean;
   send: (message: unknown) => void;
 }
 
@@ -96,8 +97,10 @@ export function VoiceClient() {
 
   // References to dynamic Vapi instance and audio cleanup
   const vapiRef = useRef<VapiClientInstance | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const startAttemptRef = useRef(0);
+  const micActivityReportedRef = useRef(false);
+  const micPermissionDeniedRef = useRef(false);
+  const seenToolCallsRef = useRef(new Set<string>());
   const resetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Current authenticated / demo context
@@ -157,22 +160,6 @@ export function VoiceClient() {
           return { success: true, message: `Navigated to ${section}` };
         }
 
-        // Demo fallback context passed safely
-        let demoFeedingLogs: unknown[] = [];
-        let demoHydrationLogs: unknown[] = [];
-        let demoWellnessLogs: unknown[] = [];
-        let demoMeals: unknown[] = [];
-        try {
-          const rawFeeds = localStorage.getItem('navaura_feeding_logs');
-          if (rawFeeds) demoFeedingLogs = JSON.parse(rawFeeds);
-          const rawHyd = localStorage.getItem('navaura_hydration_logs');
-          if (rawHyd) demoHydrationLogs = JSON.parse(rawHyd);
-          const rawMeals = localStorage.getItem('navaura_saved_meals');
-          if (rawMeals) demoMeals = JSON.parse(rawMeals);
-          const rawWellness = localStorage.getItem('navaura_wellness_logs');
-          if (rawWellness) demoWellnessLogs = JSON.parse(rawWellness);
-        } catch {}
-
         const res = await fetch('/api/voice/tools', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -180,40 +167,19 @@ export function VoiceClient() {
             toolName,
             parameters,
             clientContext: {
-              demoChildren: children,
-              demoFeedingLogs,
-              demoHydrationLogs,
-              demoWellnessLogs,
-              demoMeals,
               timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-              demoProfile: {
-                motherName,
-                postpartumDate,
-                feedingMethod,
-                dietaryRestrictions,
-                motherComplications,
-              },
             },
           }),
         });
 
         const data: ToolExecutionResult = await res.json();
-        if (data.success && data.demo && data.data && (toolName === 'log_feeding' || toolName === 'log_hydration')) {
-          const storageKey = toolName === 'log_feeding' ? 'navaura_feeding_logs' : 'navaura_hydration_logs';
-          try {
-            const current = JSON.parse(localStorage.getItem(storageKey) || '[]') as unknown[];
-            localStorage.setItem(storageKey, JSON.stringify([data.data, ...current]));
-          } catch {
-            localStorage.setItem(storageKey, JSON.stringify([data.data]));
-          }
-        }
         return data;
       } catch (err) {
         console.error(`Tool ${toolName} execution error:`, err);
         return { success: false, error: 'Network failure during tool execution' };
       }
     },
-    [router, children, motherName, postpartumDate, feedingMethod, dietaryRestrictions, motherComplications, addTranscript]
+    [router, addTranscript]
   );
 
   // Finish once. A remote call-end means Daily has already ended the room, so
@@ -235,11 +201,6 @@ export function VoiceClient() {
       });
     }
 
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-
     addTranscript('system', 'Voice session ended.');
     if (resetTimeoutRef.current) clearTimeout(resetTimeoutRef.current);
     resetTimeoutRef.current = setTimeout(() => {
@@ -257,9 +218,6 @@ export function VoiceClient() {
       const vapiInstance = vapiRef.current;
       vapiRef.current = null;
       if (vapiInstance) void vapiInstance.stop().catch(() => {});
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-      }
       if (resetTimeoutRef.current) clearTimeout(resetTimeoutRef.current);
     };
   }, [voiceLifecycle]);
@@ -272,23 +230,18 @@ export function VoiceClient() {
     resetTimeoutRef.current = null;
     setErrorMessage('');
     setOrbState('connecting');
+    micActivityReportedRef.current = false;
+    micPermissionDeniedRef.current = false;
+    seenToolCallsRef.current.clear();
 
     try {
-      // 1. Request microphone access explicitly
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (attemptId !== startAttemptRef.current) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      streamRef.current = stream;
-      setHasMicPermission(true);
-
-      // 2. Fetch Vapi config from server (keeps VAPI_ASSISTANT_ID server-side)
+      // Vapi owns microphone acquisition for the Daily/WebRTC call. A separate
+      // getUserMedia stream here creates a second track and can race device setup.
       const configRes = await fetch('/api/voice/config');
       if (attemptId !== startAttemptRef.current) return;
       const vapiConfig = configRes.ok ? await configRes.json() : { publicKey: '', assistantId: '', configured: false };
 
-      // 3. Dynamically import @vapi-ai/web (lazy bundle loading)
+      // Dynamically import @vapi-ai/web (lazy bundle loading).
       const { default: Vapi } = await import('@vapi-ai/web');
       if (attemptId !== startAttemptRef.current) return;
 
@@ -300,18 +253,43 @@ export function VoiceClient() {
         const vapiInstance = new Vapi(publicKey) as unknown as VapiClientInstance;
         vapiRef.current = vapiInstance;
 
-        // The stream above only confirms microphone permission. Vapi acquires the
-        // actual call audio when start() runs, so release this temporary stream.
-        stream.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
-
         // Subscribe to Vapi events
         vapiInstance.on('call-start', () => {
           if (vapiRef.current !== vapiInstance) return;
           voiceLifecycle.connected();
           setIsVapiActive(true);
+          setHasMicPermission(true);
+          setIsMuted(vapiInstance.isMuted());
           setOrbState('listening');
           addTranscript('system', 'Connected to Mom’s Magic Voice AI.');
+        });
+
+        vapiInstance.on('call-start-progress', (rawEvent: unknown) => {
+          if (vapiRef.current !== vapiInstance) return;
+          const event = rawEvent as { stage?: unknown; status?: unknown };
+          // Log only lifecycle metadata; never log transcripts, tool parameters,
+          // profile values, credentials, or raw SDK events.
+          console.info('[voice] start progress', {
+            stage: typeof event?.stage === 'string' ? event.stage : 'unknown',
+            status: typeof event?.status === 'string' ? event.status : 'unknown',
+          });
+        });
+
+        vapiInstance.on('call-start-failed', (rawEvent: unknown) => {
+          if (vapiRef.current !== vapiInstance) return;
+          const event = rawEvent as { stage?: unknown; error?: unknown };
+          const stage = typeof event?.stage === 'string' ? event.stage : 'unknown';
+          console.error('[voice] call start failed', {
+            stage,
+          });
+          const microphoneDenied = stage === 'microphone-preflight';
+          if (microphoneDenied) {
+            micPermissionDeniedRef.current = true;
+            setHasMicPermission(false);
+            setErrorMessage('Microphone permission was denied. Please allow microphone access in your browser.');
+          } else {
+            setErrorMessage('Could not connect to the voice service. Check microphone permission and try again.');
+          }
         });
 
         vapiInstance.on('call-end', () => {
@@ -320,15 +298,30 @@ export function VoiceClient() {
         });
 
         vapiInstance.on('speech-start', () => {
+          if (vapiRef.current !== vapiInstance) return;
           setOrbState('speaking');
         });
 
         vapiInstance.on('speech-end', () => {
+          if (vapiRef.current !== vapiInstance) return;
           setOrbState('listening');
         });
 
         vapiInstance.on('volume-level', (vol: unknown) => {
+          if (vapiRef.current !== vapiInstance) return;
           setVolumeLevel(typeof vol === 'number' ? vol : 0);
+        });
+
+        // Observe the local track separately from the assistant's remote audio.
+        // This distinguishes “the call is connected” from “the mic is sending”.
+        vapiInstance.on('local-volume-level', (vol: unknown) => {
+          if (vapiRef.current !== vapiInstance) return;
+          const level = typeof vol === 'number' ? vol : 0;
+          if (level > 0.035 && !micActivityReportedRef.current) {
+            micActivityReportedRef.current = true;
+            console.info('[voice] local microphone audio detected');
+          }
+          setVolumeLevel((current) => current === 0 || level > current ? level : current);
         });
 
         vapiInstance.on('message', async (rawMsg: unknown) => {
@@ -338,8 +331,10 @@ export function VoiceClient() {
           if (message?.type === 'transcript') {
             if (message.transcriptType === 'final') {
               if (message.role === 'user' && message.transcript) {
+                console.info('[voice] final transcript received', { role: 'user', characterCount: message.transcript.length });
                 addTranscript('user', message.transcript);
               } else if (message.role === 'assistant' && message.transcript) {
+                console.info('[voice] assistant transcript received', { characterCount: message.transcript.length });
                 addTranscript('assistant', message.transcript);
               }
             }
@@ -351,74 +346,118 @@ export function VoiceClient() {
             for (const call of toolCalls) {
               if (vapiRef.current !== vapiInstance) return;
               const name = call.name || call.function?.name || '';
-              const rawArgs = call.parameters || call.function?.arguments || {};
-              const params: Record<string, unknown> = typeof rawArgs === 'string' ? JSON.parse(rawArgs) : (rawArgs as Record<string, unknown>);
-              setOrbState('thinking');
-              const result = await executeTool(name, params);
-              const contextMessage = result.success
-                ? `Verified app data for ${name}: ${JSON.stringify(result.data ?? result)}`
-                : `The app data request ${name} failed: ${result.error || 'No result was returned.'}. Do not guess or claim it succeeded.`;
-              vapiInstance.send({ type: 'add-message', message: { role: 'system', content: contextMessage } });
-              addTranscript('system', result.success ? `Checked ${name}.` : result.error || `Could not complete ${name}.`, name);
-              setOrbState('speaking');
+              console.info('[voice] tool requested', { tool: name || 'unknown' });
+              if (call.id && seenToolCallsRef.current.has(call.id)) continue;
+              if (call.id) seenToolCallsRef.current.add(call.id);
+              try {
+                const rawArgs = call.parameters || call.function?.arguments || {};
+                const parsed = typeof rawArgs === 'string' ? JSON.parse(rawArgs) : rawArgs;
+                const params = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+                  ? parsed as Record<string, unknown>
+                  : {};
+                setOrbState('thinking');
+                const result = await executeTool(name, params);
+                if (vapiRef.current !== vapiInstance) return;
+                // Client tools cannot return a server tool-result frame to Vapi.
+                // Inject the authenticated API result into conversation context
+                // and explicitly trigger the model's next response.
+                const contextMessage = result.success
+                  ? `Verified app data for ${name}: ${JSON.stringify(result.data ?? result)}`
+                  : `The app data request ${name} failed: ${result.error || 'No result was returned.'}. Do not guess or claim it succeeded.`;
+                vapiInstance.send({
+                  type: 'add-message',
+                  message: { role: 'system', content: contextMessage },
+                  triggerResponseEnabled: true,
+                });
+                addTranscript('system', result.success ? `Checked ${name}.` : result.error || `Could not complete ${name}.`, name);
+                setOrbState('listening');
+              } catch (toolError) {
+                console.error('[voice] tool dispatch failed', {
+                  tool: name || 'unknown',
+                  errorName: toolError instanceof Error ? toolError.name : 'UnknownError',
+                });
+                if (vapiRef.current === vapiInstance) {
+                  vapiInstance.send({
+                    type: 'add-message',
+                    message: { role: 'system', content: `The app data request ${name || 'tool'} failed. Do not guess or claim it succeeded; tell the user you could not verify it.` },
+                    triggerResponseEnabled: true,
+                  });
+                  setOrbState('listening');
+                }
+              }
             }
           }
         });
 
-        vapiInstance.on('error', (err: unknown) => {
+        vapiInstance.on('error', (rawError: unknown) => {
           if (vapiRef.current !== vapiInstance) return;
-          console.error('Vapi session error:', err);
-          const msg = err instanceof Error ? err.message : 'Voice connection encountered an issue.';
-          setErrorMessage(msg);
-          finishConversation('error');
+          const event = rawError as { type?: unknown; stage?: unknown; error?: { name?: unknown; code?: unknown } | string };
+          const error = event?.error;
+          // Vapi also emits `error` for recoverable audio processor failures.
+          // Ending the call for every such event breaks subsequent user turns.
+          // Keep the call alive; startup failures and real room termination have
+          // their own call-start-failed/call-end events.
+          console.warn('[voice] recoverable SDK error', {
+            type: typeof event?.type === 'string' ? event.type : 'unknown',
+            stage: typeof event?.stage === 'string' ? event.stage : 'unknown',
+            errorName: error && typeof error === 'object' && typeof error.name === 'string' ? error.name : 'unknown',
+            errorCode: error && typeof error === 'object' && typeof error.code === 'string' ? error.code : undefined,
+          });
         });
 
-        // Start Vapi Call with Assistant ID or configured overrides
-        if (assistantId && assistantId.trim() !== '') {
-          await vapiInstance.start(assistantId);
-        } else {
-          // Custom assistant configuration
-          await vapiInstance.start({
-            transcriber: {
-              provider: 'deepgram',
-              model: 'nova-2',
-              language: 'en',
-            },
-            model: {
+        const transcriber = {
+          provider: 'deepgram',
+          model: 'nova-3',
+          language: 'en-IN',
+        };
+        const modelOverride = typeof vapiConfig.modelUrl === 'string' && vapiConfig.modelUrl
+          ? {
               provider: 'custom-llm',
-              url: `${window.location.origin}/api/voice`,
+              url: vapiConfig.modelUrl,
               model: 'moms-magic-assistant',
               tools: CLIENT_VOICE_TOOLS,
+            }
+          : undefined;
+        const assistantOverrides: Record<string, unknown> = {
+          transcriber,
+          clientMessages: ['transcript', 'tool-calls', 'function-call'],
+          ...(modelOverride ? { model: modelOverride } : {}),
+        };
+
+        // Apply the same speech and app model configuration to the dashboard
+        // assistant. Without an ID, a public HTTPS model endpoint is required;
+        // Vapi cannot reach a developer's localhost URL.
+        if (assistantId && assistantId.trim() !== '') {
+          const call = await vapiInstance.start(assistantId, assistantOverrides);
+          if (!call) throw new Error('Voice call startup failed.');
+        } else {
+          if (!modelOverride) throw new Error('Voice model endpoint is not publicly configured.');
+          const call = await vapiInstance.start({
+            transcriber,
+            model: {
+              ...modelOverride,
             },
             voice: {
               provider: 'playht',
               voiceId: 's3://voice-cloning-zero-shot/d9ff78ba-d016-47f6-b0ef-dd630f59414e/female-cs/manifest.json', // Emma
             },
             firstMessage: `Hello ${motherName}. I'm Mom’s Magic. How can I support you and your little ones today?`,
-            clientMessages: ['tool-calls'],
           });
+          if (!call) throw new Error('Voice call startup failed.');
         }
       } else {
-        // Fallback / Demonstration mode when keys are pending deployment
-        voiceLifecycle.connected();
-        setIsVapiActive(true);
-        setOrbState('listening');
-        addTranscript('system', 'Voice AI active (Demonstration & Speech mode).');
-        addTranscript(
-          'assistant',
-          `Hello ${motherName}. I'm Mom’s Magic, your voice companion. I have context for Ava (${children[0]?.name ? `${children[0].name}, ${calculateBabyAge(children[0].birthDate).formatted}` : '8 months'}) and Mira (${children[1]?.name ? `${children[1].name}, ${calculateBabyAge(children[1].birthDate).formatted}` : '2 months'}). What can I check or log for you?`
-        );
+        throw new Error('Voice service is not configured.');
       }
     } catch (err: unknown) {
       if (attemptId !== startAttemptRef.current) return;
       voiceLifecycle.failStart();
-      console.error('Microphone or Vapi initialization failed:', err);
-      const isNotAllowed = err instanceof Error && err.name === 'NotAllowedError';
+      console.error('[voice] initialization failed', {
+        errorName: err instanceof Error ? err.name : 'UnknownError',
+      });
+      const isNotAllowed = (err instanceof Error && err.name === 'NotAllowedError') || micPermissionDeniedRef.current;
+      const isUnconfigured = err instanceof Error && err.message === 'Voice service is not configured.';
+      const needsPublicUrl = err instanceof Error && err.message === 'Voice model endpoint is not publicly configured.';
       if (isNotAllowed) setHasMicPermission(false);
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
-      }
       const failedVapiInstance = vapiRef.current;
       vapiRef.current = null;
       if (failedVapiInstance) void failedVapiInstance.stop().catch(() => {});
@@ -426,6 +465,10 @@ export function VoiceClient() {
       setErrorMessage(
         isNotAllowed
           ? 'Microphone permission was denied. Please allow microphone access in your browser.'
+          : needsPublicUrl
+          ? 'Voice needs a public HTTPS app URL to connect its AI service. Please contact support.'
+          : isUnconfigured
+          ? 'Voice is not configured yet. Please contact support.'
           : 'Could not connect to voice service. Please check your network and try again.'
       );
       setOrbState('error');
@@ -436,20 +479,14 @@ export function VoiceClient() {
   const handleToggleMute = () => {
     if (vapiRef.current) {
       try {
-        const nextMute = !isMuted;
+        const nextMute = !vapiRef.current.isMuted();
         vapiRef.current.setMuted(nextMute);
-        setIsMuted(nextMute);
-        addTranscript('system', nextMute ? 'Microphone muted.' : 'Microphone unmuted.');
+        const actualMute = vapiRef.current.isMuted();
+        setIsMuted(actualMute);
+        addTranscript('system', actualMute ? 'Microphone muted.' : 'Microphone unmuted.');
       } catch (err) {
         console.warn('Mute toggle error:', err);
       }
-    } else if (streamRef.current) {
-      const nextMute = !isMuted;
-      streamRef.current.getAudioTracks().forEach((track) => {
-        track.enabled = !nextMute;
-      });
-      setIsMuted(nextMute);
-      addTranscript('system', nextMute ? 'Microphone muted.' : 'Microphone unmuted.');
     }
   };
 

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 
 export async function GET() {
+  const requestId = crypto.randomUUID();
   try {
     const supabase = await createClient();
     const {
@@ -12,28 +13,25 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    try {
-      const { data: logs, error } = await supabase
-        .from('hydration_logs')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('logged_at', { ascending: false });
+    const { data: logs, error } = await supabase
+      .from('hydration_logs')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('logged_at', { ascending: false });
 
-      if (error) {
-        return NextResponse.json({ success: true, data: [] });
-      }
-
-      return NextResponse.json({ success: true, data: logs || [] });
-    } catch {
-      return NextResponse.json({ success: true, data: [] });
+    if (error) {
+      console.error('[hydration] Supabase read failed', { requestId, operation: 'read', table: 'hydration_logs', code: error.code, message: error.message });
+      return NextResponse.json({ error: 'Saved hydration records are temporarily unavailable.', requestId }, { status: 503 });
     }
+    return NextResponse.json({ success: true, data: logs || [] });
   } catch (err) {
-    console.error('Fetch hydration logs error:', err);
-    return NextResponse.json({ error: 'Failed to fetch hydration logs' }, { status: 500 });
+    console.error('[hydration] Unexpected read failure', { requestId, errorName: err instanceof Error ? err.name : 'UnknownError' });
+    return NextResponse.json({ error: 'Failed to fetch hydration logs', requestId }, { status: 500 });
   }
 }
 
 export async function POST(request: Request) {
+  const requestId = crypto.randomUUID();
   try {
     const supabase = await createClient();
     const {
@@ -47,7 +45,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { amountMl, beverageType } = body;
 
-    if (!amountMl || Number(amountMl) <= 0) {
+    if (!Number.isFinite(Number(amountMl)) || Number(amountMl) <= 0) {
       return NextResponse.json({ error: 'Valid water amount in mL is required' }, { status: 400 });
     }
 
@@ -59,23 +57,19 @@ export async function POST(request: Request) {
       logged_at: new Date().toISOString(),
     };
 
-    try {
-      const { data: log, error } = await supabase
-        .from('hydration_logs')
-        .insert(record)
-        .select('*')
-        .single();
+    const { data: log, error } = await supabase
+      .from('hydration_logs')
+      .insert(record)
+      .select('*')
+      .single();
 
-      if (error) {
-        return NextResponse.json({ success: true, data: record });
-      }
-
-      return NextResponse.json({ success: true, data: log });
-    } catch {
-      return NextResponse.json({ success: true, data: record });
+    if (error) {
+      console.error('[hydration] Supabase insert failed', { requestId, operation: 'insert', table: 'hydration_logs', code: error.code, message: error.message });
+      return NextResponse.json({ success: false, error: 'The hydration record could not be saved. Please try again.', requestId }, { status: 503 });
     }
+    return NextResponse.json({ success: true, data: log });
   } catch (err) {
-    console.error('Save hydration log error:', err);
-    return NextResponse.json({ error: 'Failed to save hydration log' }, { status: 500 });
+    console.error('[hydration] Unexpected insert failure', { requestId, errorName: err instanceof Error ? err.name : 'UnknownError' });
+    return NextResponse.json({ error: 'Failed to save hydration log', requestId }, { status: 500 });
   }
 }

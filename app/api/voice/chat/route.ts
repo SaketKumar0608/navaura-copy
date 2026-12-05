@@ -165,17 +165,16 @@ type ChildItem = {
 };
 
 export async function POST(request: Request) {
+  const requestId = crypto.randomUUID();
   try {
     const body = await request.json();
     const {
       messages = [],
       motherContext,
       childrenContext = [],
-      model: requestedModel,
       stream = false,
     } = body as {
       messages?: unknown[];
-      model?: string;
       stream?: boolean;
       motherContext?: {
         name?: string;
@@ -240,7 +239,7 @@ CRITICAL MULTI-CHILD & CONVERSATION RULES:
    - Never diagnose, prescribe medications, or replace a healthcare provider. For concerning symptoms, kindly advise consulting a pediatrician or obstetrician.`;
 
     const MODELS = [
-      requestedModel || process.env.GROQ_VOICE_MODEL || 'openai/gpt-oss-120b',
+      process.env.GROQ_VOICE_MODEL || 'openai/gpt-oss-120b',
       'qwen/qwen3.8-27b',
       'openai/gpt-oss-20b',
     ].filter((model, index, models) => models.indexOf(model) === index);
@@ -283,17 +282,19 @@ CRITICAL MULTI-CHILD & CONVERSATION RULES:
             await new Promise((r) => setTimeout(r, 600));
             continue;
           }
-          console.warn(`Voice model ${model} returned HTTP ${response.status}`);
+          console.warn('[voice-chat] provider rejected request', { requestId, model, status: response.status });
           continue;
         }
 
         if (stream === true) {
+          console.info('[voice-chat] streaming response started', { requestId, model });
           return new Response(response.body, {
             status: response.status,
             headers: {
               'Content-Type': 'text/event-stream; charset=utf-8',
               'Cache-Control': 'no-cache, no-transform',
               Connection: 'keep-alive',
+              'X-Request-Id': requestId,
             },
           });
         }
@@ -302,25 +303,31 @@ CRITICAL MULTI-CHILD & CONVERSATION RULES:
         const choice = data?.choices?.[0];
 
         if (!choice?.message) {
-          console.warn(`Voice model ${model} returned an empty completion`);
+          console.warn('[voice-chat] provider returned an empty completion', { requestId, model });
           continue;
         }
 
+        console.info('[voice-chat] response completed', { requestId, model });
         return NextResponse.json({
           id: data.id || crypto.randomUUID(),
           object: 'chat.completion',
           created: data.created || Math.floor(Date.now() / 1000),
           model: data.model || model,
           choices: [{ index: 0, message: choice.message, finish_reason: choice.finish_reason || 'stop' }],
-        });
+        }, { headers: { 'X-Request-Id': requestId } });
       } catch (err) {
-        console.warn(`Voice model ${model} request failed:`, err instanceof Error ? err.name : 'unknown error');
+        console.warn('[voice-chat] provider request failed', {
+          requestId,
+          model,
+          errorName: err instanceof Error ? err.name : 'UnknownError',
+        });
       }
     }
 
-    return NextResponse.json({ error: 'Mom’s Magic could not reach the voice response service. Please try again.' }, { status: 503 });
+    console.error('[voice-chat] all configured providers failed', { requestId, providerCount: MODELS.length });
+    return NextResponse.json({ error: 'Mom’s Magic could not reach the voice response service. Please try again.', requestId }, { status: 503 });
   } catch (err) {
-    console.error('Voice chat error:', err);
-    return NextResponse.json({ error: 'Failed to process voice conversation' }, { status: 500 });
+    console.error('[voice-chat] request failed', { requestId, errorName: err instanceof Error ? err.name : 'UnknownError' });
+    return NextResponse.json({ error: 'Failed to process voice conversation', requestId }, { status: 500 });
   }
 }
