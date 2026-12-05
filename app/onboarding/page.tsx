@@ -247,7 +247,7 @@ export default function OnboardingPage() {
                 rows={2}
                 className="w-full rounded-2xl border border-white/90 bg-white/90 px-4 py-2.5 text-xs text-[#292628] focus:bg-white focus:outline-none shadow-xs transition resize-none"
               />
-              <p className="text-[10px] text-[#827779] mt-1 pl-1">This helps NavAura personalize nutrition advice for your specific recovery needs.</p>
+              <p className="text-[10px] text-[#827779] mt-1 pl-1">This helps Mom’s Magic personalize nutrition advice for your specific recovery needs.</p>
             </div>
 
             <button

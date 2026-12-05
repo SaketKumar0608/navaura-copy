@@ -48,7 +48,7 @@ export async function POST(request: Request) {
       userId = newUser.user.id;
     }
 
-    // Care contacts use their NavAura account to access only explicitly shared
+    // Care contacts use their Mom’s Magic account to access only explicitly shared
     // care-circle records; they do not need a maternal health profile.
     if (accountType !== 'care_contact') {
       await admin.from('profiles').upsert({

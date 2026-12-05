@@ -44,7 +44,7 @@ export function JourneyOrb3D({ className = '' }: JourneyOrbProps) {
     const mainGroup = new THREE.Group();
     scene.add(mainGroup);
 
-    // 1. Central Translucent Sphere (The NavAura Orb)
+    // 1. Central Translucent Sphere (The Mom’s Magic Orb)
     const orbGeometry = new THREE.SphereGeometry(1.0, 48, 48);
     const orbMaterial = new THREE.MeshPhysicalMaterial({
       color: 0xd9a6a8,
@@ -188,7 +188,7 @@ export function JourneyOrb3D({ className = '' }: JourneyOrbProps) {
         <div className="relative h-64 w-64 rounded-full bg-gradient-to-tr from-rose-200 via-amber-100 to-rose-300 opacity-80 blur-lg animate-pulse" />
         <div className="absolute flex flex-col items-center justify-center text-center">
           <div className="h-28 w-28 rounded-full border-2 border-rose-300/60 bg-white/40 backdrop-blur-md shadow-xl flex items-center justify-center">
-            <span className="text-xs font-semibold uppercase tracking-widest text-stone-700">NavAura</span>
+            <span className="text-xs font-semibold uppercase tracking-widest text-stone-700">Mom’s Magic</span>
           </div>
         </div>
       </div>

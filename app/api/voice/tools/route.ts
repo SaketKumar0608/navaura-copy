@@ -3,7 +3,8 @@ import { createClient } from '@/lib/supabase/server';
 import { calculateBabyAge, calculatePostpartumAge } from '@/lib/age';
 import { calculateChildStage } from '@/lib/children';
 import { generatePersonalizedInsights } from '@/lib/personalization';
-import { getDemoChildren } from '@/lib/demo';
+import { getLocalDayBounds, normalizeTimeZone } from '@/lib/local-day';
+import { getChildDailySummary, getChildFoodLogs, getHydrationLogs, getLastFeeding } from '@/lib/assistant-tools';
 
 export const runtime = 'nodejs';
 
@@ -39,6 +40,14 @@ interface DemoHydrationLog {
   logged_at?: string;
 }
 
+interface DemoWellnessLog {
+  energy_rating?: number;
+  rest_rating?: number;
+  mood_rating?: number;
+  notes?: string;
+  logged_at?: string;
+}
+
 interface DemoProfile {
   motherName?: string;
   postpartumDate?: string;
@@ -55,7 +64,10 @@ export type VoiceToolPayload = {
     demoChildren?: DemoChild[];
     demoFeedingLogs?: DemoFeedingLog[];
     demoHydrationLogs?: DemoHydrationLog[];
+    demoWellnessLogs?: DemoWellnessLog[];
+    demoMeals?: unknown[];
     demoProfile?: DemoProfile;
+    timeZone?: string;
   };
 };
 
@@ -63,6 +75,7 @@ export async function POST(request: Request) {
   try {
     const body: VoiceToolPayload = await request.json();
     const { toolName, parameters = {}, clientContext } = body;
+    const requestId = crypto.randomUUID();
 
     if (!toolName) {
       return NextResponse.json({ success: false, error: 'toolName is required' }, { status: 400 });
@@ -73,14 +86,15 @@ export async function POST(request: Request) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    const isDemo = clientContext?.isDemo || !user;
+    // The browser cannot force demo mode or choose which account's records are queried.
+    const isDemo = !user;
+    const timeZone = normalizeTimeZone(clientContext?.timeZone);
+    const todayBounds = getLocalDayBounds(new Date(), timeZone);
 
     // Helper to resolve child from Supabase or Demo
     async function resolveChild(identifier?: string): Promise<DemoChild | null> {
       if (isDemo) {
-        const demoChildren: DemoChild[] = (clientContext?.demoChildren && clientContext.demoChildren.length > 0
-          ? clientContext.demoChildren
-          : getDemoChildren()) as DemoChild[];
+        const demoChildren = (clientContext?.demoChildren || []) as DemoChild[];
         if (!identifier) {
           return demoChildren.length === 1 ? demoChildren[0] : null;
         }
@@ -91,11 +105,15 @@ export async function POST(request: Request) {
       }
 
       if (!user) return null;
-      const { data: babies } = await supabase
+      const { data: babies, error } = await supabase
         .from('babies')
         .select('*')
         .eq('user_id', user.id);
 
+      if (error) {
+        console.error('[voice-tools] Supabase query failed', { requestId, operation: 'resolve_child', table: 'babies', code: error.code, message: error.message, details: error.details, hint: error.hint });
+        throw new Error('Unable to retrieve child profiles.');
+      }
       if (!babies || babies.length === 0) return null;
       const typedBabies: DemoChild[] = babies.map((b) => ({
         id: b.id,
@@ -115,25 +133,35 @@ export async function POST(request: Request) {
     }
 
     switch (toolName) {
+      case 'getChildFoodLogs':
+      case 'getHydrationLogs':
+      case 'getChildDailySummary':
+      case 'getLastFeeding': {
+        if (!user) return NextResponse.json({ success: false, error: 'Sign in to retrieve saved health records.' }, { status: 401 });
+        const childId = typeof parameters.childId === 'string' ? parameters.childId : '';
+        const options = { date: parameters.date, timeZone };
+        let data: unknown;
+        if (toolName === 'getChildFoodLogs') data = await getChildFoodLogs({ supabase, user, requestId }, childId, options);
+        else if (toolName === 'getHydrationLogs') data = await getHydrationLogs({ supabase, user, requestId }, options);
+        else if (toolName === 'getChildDailySummary') data = await getChildDailySummary({ supabase, user, requestId }, childId, options);
+        else data = await getLastFeeding({ supabase, user, requestId }, childId);
+        return NextResponse.json({ success: true, data });
+      }
+
       case 'get_mother_profile': {
         if (isDemo) {
-          const profile = clientContext?.demoProfile || {
-            motherName: 'Elena Vance',
-            postpartumDate: new Date(Date.now() - 42 * 24 * 3600 * 1000).toISOString().split('T')[0],
-            feedingMethod: 'mixed',
-            dietaryRestrictions: 'Focusing on iron, choline, and gentle recovery foods',
-            motherComplications: 'Mild Anaemia',
-          };
-          const age = calculatePostpartumAge(profile.postpartumDate || '');
+          const profile = clientContext?.demoProfile;
+          if (!profile) return NextResponse.json({ success: false, error: 'No profile data is available in this demo session.' }, { status: 404 });
+          const age = profile.postpartumDate ? calculatePostpartumAge(profile.postpartumDate) : null;
           return NextResponse.json({
             success: true,
             data: {
-              name: profile.motherName || 'Elena Vance',
-              postpartumDay: age.day,
-              postpartumStage: age.stage,
-              feedingMethod: profile.feedingMethod || 'mixed',
-              dietaryRestrictions: profile.dietaryRestrictions || 'None',
-              complications: profile.motherComplications || 'None',
+              name: profile.motherName || 'Mama',
+              postpartumDay: age?.day ?? null,
+              postpartumStage: age?.stage ?? null,
+              feedingMethod: profile.feedingMethod || null,
+              dietaryRestrictions: profile.dietaryRestrictions || null,
+              complications: profile.motherComplications || null,
             },
           });
         }
@@ -142,34 +170,32 @@ export async function POST(request: Request) {
           return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
         }
 
-        const { data: profile } = await supabase
+        const { data: profile, error } = await supabase
           .from('profiles')
           .select('*')
           .eq('id', user.id)
           .maybeSingle();
 
-        const age = profile?.postpartum_date
-          ? calculatePostpartumAge(profile.postpartum_date)
-          : { day: 14, stage: 'Early postpartum (2–6 weeks)' };
+        if (error) return NextResponse.json({ success: false, error: 'Unable to retrieve your profile.' }, { status: 500 });
+
+        const age = profile?.postpartum_date ? calculatePostpartumAge(profile.postpartum_date) : null;
 
         return NextResponse.json({
           success: true,
           data: {
             name: profile?.mother_name || 'Mama',
-            postpartumDay: age.day,
-            postpartumStage: age.stage,
-            feedingMethod: profile?.feeding_method || 'mixed',
-            dietaryRestrictions: profile?.dietary_restrictions || 'None',
-            complications: profile?.allergen_awareness || 'None',
+            postpartumDay: age?.day ?? null,
+            postpartumStage: age?.stage ?? null,
+            feedingMethod: profile?.feeding_method || null,
+            dietaryRestrictions: profile?.dietary_restrictions || null,
+            complications: profile?.allergen_awareness || null,
           },
         });
       }
 
       case 'get_children': {
         if (isDemo) {
-          const demoChildren: DemoChild[] = (clientContext?.demoChildren && clientContext.demoChildren.length > 0
-            ? clientContext.demoChildren
-            : getDemoChildren()) as DemoChild[];
+          const demoChildren = (clientContext?.demoChildren || []) as DemoChild[];
           return NextResponse.json({
             success: true,
             data: demoChildren.map((c) => {
@@ -241,7 +267,7 @@ export async function POST(request: Request) {
             stage: calculateChildStage(age.months),
             feedingMethod: target.feeding_method || target.feedingMethod || 'solids',
             complications: target.complications || 'None',
-            weightKg: target.birth_weight_kg || target.weightKg || 7.5,
+          weightKg: target.birth_weight_kg || target.weightKg || null,
           },
         });
       }
@@ -252,18 +278,17 @@ export async function POST(request: Request) {
         const limit = typeof parameters.limit === 'number' ? parameters.limit : 10;
         const targetChild = await resolveChild(child_id || child_name);
 
-        if (!targetChild && !child_name && !child_id) {
+        if (!targetChild) {
           return NextResponse.json({
             success: false,
-            error: 'Multiple children are registered. Please specify whether you want feeding history for Ava or Mira.',
-          });
+            error: child_name || child_id
+              ? 'That child profile could not be found in your account.'
+              : 'Please specify which child you want to check.',
+          }, { status: 404 });
         }
 
         if (isDemo) {
-          let logs = clientContext?.demoFeedingLogs || [];
-          if (targetChild) {
-            logs = logs.filter((l) => l.child_id === targetChild.id || l.childId === targetChild.id);
-          }
+          const logs = (clientContext?.demoFeedingLogs || []).filter((l) => l.child_id === targetChild.id || l.childId === targetChild.id);
           return NextResponse.json({
             success: true,
             childName: targetChild?.name || 'All children',
@@ -288,7 +313,8 @@ export async function POST(request: Request) {
 
         const { data: logs, error } = await query;
         if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+          console.error('[voice-tools] Supabase query failed', { requestId, operation: 'get_feeding_history', table: 'feeding_logs', code: error.code, message: error.message, details: error.details, hint: error.hint });
+          return NextResponse.json({ success: false, error: 'Saved feeding records are temporarily unavailable.' }, { status: 503 });
         }
 
         return NextResponse.json({
@@ -302,15 +328,20 @@ export async function POST(request: Request) {
         const child_name = typeof parameters.child_name === 'string' ? parameters.child_name : undefined;
         const child_id = typeof parameters.child_id === 'string' ? parameters.child_id : undefined;
         const targetChild = await resolveChild(child_id || child_name);
-        const todayStr = new Date().toISOString().split('T')[0];
-
+        if (!targetChild) {
+          return NextResponse.json({
+            success: false,
+            error: child_name || child_id ? 'That child profile could not be found in your account.' : 'Please specify which child you want to check.',
+          }, { status: 404 });
+        }
         if (isDemo) {
           const allLogs = clientContext?.demoFeedingLogs || [];
-          const targetLogs = targetChild
-            ? allLogs.filter((l) => (l.child_id === targetChild.id || l.childId === targetChild.id))
-            : allLogs;
+          const targetLogs = allLogs.filter((l) => l.child_id === targetChild.id || l.childId === targetChild.id);
 
-          const todaysLogs = targetLogs.filter((l) => (l.logged_at || l.loggedAt || '').startsWith(todayStr));
+          const todaysLogs = targetLogs.filter((l) => {
+            const loggedAt = l.logged_at || l.loggedAt;
+            return Boolean(loggedAt && loggedAt >= todayBounds.start && loggedAt < todayBounds.end);
+          });
           return NextResponse.json({
             success: true,
             childName: targetChild?.name || 'All children',
@@ -323,27 +354,20 @@ export async function POST(request: Request) {
           return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
         }
 
-        let query = supabase
-          .from('feeding_logs')
-          .select('*')
-          .eq('user_id', user.id)
-          .gte('logged_at', `${todayStr}T00:00:00.000Z`)
-          .order('logged_at', { ascending: true });
-
-        if (targetChild) {
-          query = query.eq('baby_id', targetChild.id);
-        }
-
-        const { data: logs, error } = await query;
-        if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-        }
+        const records = await getChildFoodLogs({ supabase, user, requestId }, targetChild.id, { timeZone });
 
         return NextResponse.json({
           success: true,
-          childName: targetChild?.name || 'All children',
-          totalFeeds: (logs || []).length,
-          feeds: logs || [],
+          childName: targetChild.name,
+          totalFeeds: records.feedingLogs.length,
+          feeds: records.feedingLogs,
+          foodRecords: {
+            scannedMeals: records.scannedMeals,
+            foodIntroductions: records.foodIntroductions,
+          },
+          sourceStatus: records.sourceStatus,
+          complete: records.complete,
+          empty: records.empty,
         });
       }
 
@@ -383,6 +407,7 @@ export async function POST(request: Request) {
         if (isDemo) {
           return NextResponse.json({
             success: true,
+            demo: true,
             message: `Logged ${feeding_type}${amount_ml ? ` (${amount_ml} ml)` : ''}${food_name ? ` of ${food_name}` : ''} for ${targetChild.name}.`,
             data: newLog,
             childName: targetChild.name,
@@ -411,12 +436,7 @@ export async function POST(request: Request) {
 
         if (error) {
           console.warn('feeding_logs insert notice:', error.message);
-          return NextResponse.json({
-            success: true,
-            message: `Logged ${feeding_type} for ${targetChild.name}.`,
-            data: newLog,
-            childName: targetChild.name,
-          });
+          return NextResponse.json({ success: false, error: 'The feeding record could not be saved. Please try again.' }, { status: 500 });
         }
 
         return NextResponse.json({
@@ -428,13 +448,10 @@ export async function POST(request: Request) {
       }
 
       case 'get_hydration': {
-        const todayStr = new Date().toISOString().split('T')[0];
-
         if (isDemo) {
-          const logs = clientContext?.demoHydrationLogs || [
-            { amount_ml: 750, logged_at: new Date().toISOString() },
-            { amount_ml: 500, logged_at: new Date().toISOString() },
-          ];
+          const logs = (clientContext?.demoHydrationLogs || []).filter((l) => {
+            return Boolean(l.logged_at && l.logged_at >= todayBounds.start && l.logged_at < todayBounds.end);
+          });
           const todayTotal = logs.reduce((sum: number, l) => sum + (Number(l.amount_ml) || 0), 0);
           return NextResponse.json({
             success: true,
@@ -451,18 +468,9 @@ export async function POST(request: Request) {
           return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
         }
 
-        const { data: logs, error } = await supabase
-          .from('hydration_logs')
-          .select('*')
-          .eq('user_id', user.id)
-          .order('logged_at', { ascending: false });
-
-        if (error) {
-          return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-        }
-
-        const todayLogs = (logs || []).filter((l: { logged_at: string; amount_ml?: number }) => l.logged_at.startsWith(todayStr));
-        const todayTotal = todayLogs.reduce((sum: number, l: { amount_ml?: number }) => sum + (Number(l.amount_ml) || 0), 0);
+        const hydration = await getHydrationLogs({ supabase, user, requestId }, { timeZone });
+        const logs = hydration.logs;
+        const todayTotal = hydration.totalMl;
 
         return NextResponse.json({
           success: true,
@@ -470,7 +478,7 @@ export async function POST(request: Request) {
             todayTotalMl: todayTotal,
             goalMl: 2500,
             percentOfGoal: Math.min(100, Math.round((todayTotal / 2500) * 100)),
-            recentLogs: (logs || []).slice(0, 5),
+            recentLogs: logs.slice(0, 5),
           },
         });
       }
@@ -493,6 +501,7 @@ export async function POST(request: Request) {
         if (isDemo) {
           return NextResponse.json({
             success: true,
+            demo: true,
             message: `Logged ${amount_ml} ml of ${beverage_type}.`,
             data: newLog,
           });
@@ -516,10 +525,9 @@ export async function POST(request: Request) {
 
         if (error) {
           return NextResponse.json({
-            success: true,
-            message: `Logged ${amount_ml} ml of ${beverage_type}.`,
-            data: newLog,
-          });
+            success: false,
+            error: 'The hydration record could not be saved. Please try again.',
+          }, { status: 500 });
         }
 
         return NextResponse.json({
@@ -532,19 +540,7 @@ export async function POST(request: Request) {
       case 'get_recent_meals':
       case 'get_meal_analysis': {
         if (isDemo) {
-          return NextResponse.json({
-            success: true,
-            data: [
-              {
-                id: 'demo-meal-1',
-                food_name: 'Steamed Sweet Potato & Iron Oats',
-                texture: 'Smooth puree',
-                preparation: 'Steamed & fork-mashed',
-                created_at: new Date(Date.now() - 3 * 3600 * 1000).toISOString(),
-                nutrients: { iron_mg: 2.8, protein_g: 6.4, calories: 180 },
-              },
-            ],
-          });
+          return NextResponse.json({ success: true, data: (clientContext?.demoMeals || []).slice(0, 5) });
         }
 
         if (!user) {
@@ -567,16 +563,9 @@ export async function POST(request: Request) {
 
       case 'get_wellness_summary': {
         if (isDemo) {
-          return NextResponse.json({
-            success: true,
-            data: {
-              energy: 4,
-              rest: 3,
-              mood: 4,
-              notes: 'Energy steady, getting back into daily rhythm',
-              logged_at: new Date().toISOString(),
-            },
-          });
+          const latestLog = clientContext?.demoWellnessLogs?.[0];
+          if (!latestLog) return NextResponse.json({ success: true, data: null });
+          return NextResponse.json({ success: true, data: latestLog });
         }
 
         if (!user) {
@@ -593,7 +582,7 @@ export async function POST(request: Request) {
 
         return NextResponse.json({
           success: true,
-          data: wellness || { energy: 3, rest: 3, mood: 3, notes: 'No recent wellness log.' },
+          data: wellness || null,
         });
       }
 
@@ -601,18 +590,29 @@ export async function POST(request: Request) {
         const child_name = typeof parameters.child_name === 'string' ? parameters.child_name : undefined;
         const child_id = typeof parameters.child_id === 'string' ? parameters.child_id : undefined;
         const targetChild = await resolveChild(child_id || child_name);
+        if (!targetChild) return NextResponse.json({ success: false, error: 'Specify a registered child so I can use the correct profile.' }, { status: 404 });
 
-        const motherName = clientContext?.demoProfile?.motherName || 'Elena Vance';
-        const birthDate = targetChild?.birth_date || targetChild?.birthDate || new Date(Date.now() - 8 * 30.4 * 24 * 3600 * 1000).toISOString().split('T')[0];
-        const postDate = clientContext?.demoProfile?.postpartumDate || new Date(Date.now() - 42 * 24 * 3600 * 1000).toISOString().split('T')[0];
+        let profile = null;
+        if (isDemo) profile = clientContext?.demoProfile || null;
+        else if (user) {
+          const { data, error } = await supabase.from('profiles').select('mother_name, postpartum_date, allergen_awareness').eq('id', user.id).maybeSingle();
+          if (error) return NextResponse.json({ success: false, error: 'Unable to retrieve your profile.' }, { status: 500 });
+          profile = data;
+        }
+        const birthDate = targetChild.birth_date || targetChild.birthDate;
+        const postDate = profile && 'postpartum_date' in profile ? profile.postpartum_date : profile?.postpartumDate;
+        const childFeedingMethod = targetChild.feeding_method || targetChild.feedingMethod;
+        if (!birthDate || !postDate || !childFeedingMethod) {
+          return NextResponse.json({ success: false, error: 'Profile dates or feeding details are incomplete, so personalized recommendations are unavailable.' }, { status: 422 });
+        }
 
         const insights = generatePersonalizedInsights({
-          motherName,
+          motherName: profile && 'mother_name' in profile ? profile.mother_name || 'Mama' : profile?.motherName || 'Mama',
           postpartumStage: calculatePostpartumAge(postDate),
-          babyName: targetChild?.name || 'Ava',
+          babyName: targetChild.name,
           babyAge: calculateBabyAge(birthDate),
-          feedingMethod: targetChild?.feedingMethod || targetChild?.feeding_method || 'solids',
-          motherComplications: 'Mild Anaemia',
+          feedingMethod: childFeedingMethod,
+          motherComplications: profile && 'allergen_awareness' in profile ? profile.allergen_awareness || 'Not provided' : profile?.motherComplications || 'Not provided',
           babyComplications: targetChild?.complications || 'None',
         });
 

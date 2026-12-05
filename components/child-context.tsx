@@ -90,12 +90,14 @@ export function ChildProvider({ children: reactChildren }: { children: React.Rea
         }
 
         if (babiesRes.data && babiesRes.data.length > 0) {
-          const dbChildren: ChildProfile[] = babiesRes.data.map((b: { id: string; name?: string; birth_date: string; birth_weight_kg?: number | null; complications?: string | null; created_at?: string; updated_at?: string }) => ({
+          const dbChildren: ChildProfile[] = babiesRes.data.map((b: { id: string; name?: string; birth_date: string; birth_weight_kg?: number | null; complications?: string | null; allergies?: string[] | null; medications?: string | null; created_at?: string; updated_at?: string }) => ({
             id: b.id,
             name: b.name || 'Little One',
             birthDate: b.birth_date,
             weightKg: Number(b.birth_weight_kg) || 7.5,
             complications: b.complications || 'None',
+            allergies: Array.isArray(b.allergies) ? b.allergies : [],
+            medications: b.medications || '',
             createdAt: b.created_at,
             updatedAt: b.updated_at,
           }));
@@ -130,6 +132,8 @@ export function ChildProvider({ children: reactChildren }: { children: React.Rea
       ...childInput,
       id: generateChildId(),
       complications: childInput.complications || 'None',
+      allergies: childInput.allergies || [],
+      medications: childInput.medications || '',
       weightKg: Number(childInput.weightKg) || 7.5,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -157,6 +161,8 @@ export function ChildProvider({ children: reactChildren }: { children: React.Rea
             birth_date: newChild.birthDate,
             birth_weight_kg: newChild.weightKg,
             complications: newChild.complications,
+            allergies: newChild.allergies,
+            medications: newChild.medications,
           })
           .select()
           .single();
@@ -194,6 +200,8 @@ export function ChildProvider({ children: reactChildren }: { children: React.Rea
             birth_date: updates.birthDate,
             birth_weight_kg: updates.weightKg,
             complications: updates.complications,
+            allergies: updates.allergies,
+            medications: updates.medications,
             updated_at: new Date().toISOString(),
           })
           .eq('id', id)

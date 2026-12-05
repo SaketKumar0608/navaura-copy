@@ -5,6 +5,7 @@ export type ChildProfile = {
   weightKg?: number;
   feedingMethod?: 'exclusive-breastfeeding' | 'mixed' | 'formula' | 'solids';
   allergies?: string[];
+  medications?: string;
   dietaryRestrictions?: string[];
   complications?: string;
   developmentalStage?: string;
@@ -39,6 +40,7 @@ export function ensureChildIds(rawChildren: Partial<ChildProfile>[]): ChildProfi
     complications: c.complications || 'None',
     feedingMethod: c.feedingMethod,
     allergies: Array.isArray(c.allergies) ? c.allergies : [],
+    medications: typeof c.medications === 'string' ? c.medications : '',
     dietaryRestrictions: Array.isArray(c.dietaryRestrictions) ? c.dietaryRestrictions : [],
     developmentalStage: c.developmentalStage,
     createdAt: c.createdAt || new Date().toISOString(),

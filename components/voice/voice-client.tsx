@@ -15,7 +15,7 @@ import { VoiceOrb, VoiceOrbState } from './voice-orb';
 import { VoiceTranscript, TranscriptMessage } from './voice-transcript';
 import { useChildren } from '@/components/child-context';
 import { calculateBabyAge, calculatePostpartumAge } from '@/lib/age';
-import { calculateChildStage } from '@/lib/children';
+import { VoiceSessionLifecycle, type VoiceSessionEndReason } from '@/lib/voice-session';
 
 // Suggested quick prompts for the voice companion
 const VOICE_SUGGESTIONS = [
@@ -30,11 +30,13 @@ const VOICE_SUGGESTIONS = [
 interface VapiClientInstance {
   on: (event: string, callback: (...args: unknown[]) => void) => void;
   start: (assistantIdOrConfig: string | Record<string, unknown>) => Promise<unknown>;
-  stop: () => void;
+  stop: () => Promise<void>;
   setMuted: (muted: boolean) => void;
+  send: (message: unknown) => void;
 }
 
 interface VapiToolCall {
+  id?: string;
   name?: string;
   parameters?: Record<string, unknown> | string;
   function?: {
@@ -50,10 +52,27 @@ interface VapiMessage {
   transcript?: string;
   functionCall?: VapiToolCall;
   toolCalls?: VapiToolCall[];
+  toolCallList?: VapiToolCall[];
 }
+
+const CLIENT_VOICE_TOOLS = [
+  { type: 'function', function: { name: 'getChildFoodLogs', description: 'Retrieve this child’s recorded feeds, scanned meals, and food introductions for a date. Use a child ID returned by get_children; never infer missing records.', parameters: { type: 'object', properties: { childId: { type: 'string' }, date: { type: 'string', description: 'Local calendar date in YYYY-MM-DD format; omit for today.' } }, required: ['childId'] } } },
+  { type: 'function', function: { name: 'getHydrationLogs', description: 'Retrieve the signed-in mother’s hydration entries for a date. Omit date for today.', parameters: { type: 'object', properties: { date: { type: 'string', description: 'Local calendar date in YYYY-MM-DD format.' } } } } },
+  { type: 'function', function: { name: 'getChildDailySummary', description: 'Summarize this child’s recorded feeding, food, and scanned meal activity for a date. Use a child ID returned by get_children.', parameters: { type: 'object', properties: { childId: { type: 'string' }, date: { type: 'string', description: 'Local calendar date in YYYY-MM-DD format; omit for today.' } }, required: ['childId'] } } },
+  { type: 'function', function: { name: 'getLastFeeding', description: 'Retrieve the most recent recorded feeding for a child. Use a child ID returned by get_children.', parameters: { type: 'object', properties: { childId: { type: 'string' } }, required: ['childId'] } } },
+  { type: 'function', function: { name: 'get_children', description: 'List the signed-in user’s registered children.', parameters: { type: 'object', properties: {} } } },
+  { type: 'function', function: { name: 'get_todays_feeding_summary', description: 'Retrieve today’s feeding records for one registered child. Always provide the child name when multiple children are registered.', parameters: { type: 'object', properties: { child_name: { type: 'string' } }, required: ['child_name'] } } },
+  { type: 'function', function: { name: 'get_feeding_history', description: 'Retrieve recent feeding records for one registered child. Always provide the child name when multiple children are registered.', parameters: { type: 'object', properties: { child_name: { type: 'string' }, limit: { type: 'number' } }, required: ['child_name'] } } },
+  { type: 'function', function: { name: 'get_hydration', description: 'Retrieve the signed-in mother’s hydration entries for today.', parameters: { type: 'object', properties: {} } } },
+  { type: 'function', function: { name: 'get_recent_meals', description: 'Retrieve the signed-in mother’s saved meal records.', parameters: { type: 'object', properties: {} } } },
+  { type: 'function', function: { name: 'log_feeding', description: 'Log a feeding for one registered child after the user clearly requests it.', parameters: { type: 'object', properties: { child_name: { type: 'string' }, feeding_type: { type: 'string', enum: ['breastfeeding', 'expressed', 'formula', 'solids'] }, amount_ml: { type: 'number' }, duration_minutes: { type: 'number' }, food_name: { type: 'string' }, notes: { type: 'string' } }, required: ['child_name', 'feeding_type'] } } },
+  { type: 'function', function: { name: 'log_hydration', description: 'Log a hydration entry after the user clearly requests it.', parameters: { type: 'object', properties: { amount_ml: { type: 'number' }, beverage_type: { type: 'string' } }, required: ['amount_ml'] } } },
+  { type: 'function', function: { name: 'navigate_to_section', description: 'Open a screen when the user asks to navigate.', parameters: { type: 'object', properties: { section: { type: 'string', enum: ['dashboard', 'scanner', 'journey', 'feeding', 'wellness', 'hydration', 'nutrition', 'history', 'profile', 'settings'] }, target_child: { type: 'string' } }, required: ['section'] } } },
+];
 
 interface ToolExecutionResult {
   success: boolean;
+  demo?: boolean;
   message?: string;
   error?: string;
   childName?: string;
@@ -73,10 +92,13 @@ export function VoiceClient() {
   const [transcriptMessages, setTranscriptMessages] = useState<TranscriptMessage[]>([]);
   const [isVapiActive, setIsVapiActive] = useState<boolean>(false);
   const [hasMicPermission, setHasMicPermission] = useState<boolean | null>(null);
+  const [voiceLifecycle] = useState(() => new VoiceSessionLifecycle());
 
   // References to dynamic Vapi instance and audio cleanup
   const vapiRef = useRef<VapiClientInstance | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const startAttemptRef = useRef(0);
+  const resetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Current authenticated / demo context
   const {
@@ -138,11 +160,17 @@ export function VoiceClient() {
         // Demo fallback context passed safely
         let demoFeedingLogs: unknown[] = [];
         let demoHydrationLogs: unknown[] = [];
+        let demoWellnessLogs: unknown[] = [];
+        let demoMeals: unknown[] = [];
         try {
           const rawFeeds = localStorage.getItem('navaura_feeding_logs');
           if (rawFeeds) demoFeedingLogs = JSON.parse(rawFeeds);
           const rawHyd = localStorage.getItem('navaura_hydration_logs');
           if (rawHyd) demoHydrationLogs = JSON.parse(rawHyd);
+          const rawMeals = localStorage.getItem('navaura_saved_meals');
+          if (rawMeals) demoMeals = JSON.parse(rawMeals);
+          const rawWellness = localStorage.getItem('navaura_wellness_logs');
+          if (rawWellness) demoWellnessLogs = JSON.parse(rawWellness);
         } catch {}
 
         const res = await fetch('/api/voice/tools', {
@@ -152,10 +180,12 @@ export function VoiceClient() {
             toolName,
             parameters,
             clientContext: {
-              isDemo: true,
               demoChildren: children,
               demoFeedingLogs,
               demoHydrationLogs,
+              demoWellnessLogs,
+              demoMeals,
+              timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
               demoProfile: {
                 motherName,
                 postpartumDate,
@@ -168,6 +198,15 @@ export function VoiceClient() {
         });
 
         const data: ToolExecutionResult = await res.json();
+        if (data.success && data.demo && data.data && (toolName === 'log_feeding' || toolName === 'log_hydration')) {
+          const storageKey = toolName === 'log_feeding' ? 'navaura_feeding_logs' : 'navaura_hydration_logs';
+          try {
+            const current = JSON.parse(localStorage.getItem(storageKey) || '[]') as unknown[];
+            localStorage.setItem(storageKey, JSON.stringify([data.data, ...current]));
+          } catch {
+            localStorage.setItem(storageKey, JSON.stringify([data.data]));
+          }
+        }
         return data;
       } catch (err) {
         console.error(`Tool ${toolName} execution error:`, err);
@@ -177,17 +216,23 @@ export function VoiceClient() {
     [router, children, motherName, postpartumDate, feedingMethod, dietaryRestrictions, motherComplications, addTranscript]
   );
 
-  // Clean up session and audio streams
-  const handleEndConversation = useCallback(() => {
+  // Finish once. A remote call-end means Daily has already ended the room, so
+  // only an explicit user action should ask Vapi to stop the call.
+  const finishConversation = useCallback((reason: VoiceSessionEndReason) => {
+    const completion = voiceLifecycle.finish(reason);
+    if (!completion) return;
+
     setOrbState('disconnected');
     setIsVapiActive(false);
+    setIsMuted(false);
+    setVolumeLevel(0);
 
-    if (vapiRef.current) {
-      try {
-        vapiRef.current.stop();
-      } catch (err) {
+    const vapiInstance = vapiRef.current;
+    vapiRef.current = null;
+    if (completion.stopCall && vapiInstance) {
+      void vapiInstance.stop().catch((err: unknown) => {
         console.warn('Vapi stop error:', err);
-      }
+      });
     }
 
     if (streamRef.current) {
@@ -195,43 +240,57 @@ export function VoiceClient() {
       streamRef.current = null;
     }
 
-    addTranscript('system', 'Voice session ended cleanly.');
-    setTimeout(() => {
+    addTranscript('system', 'Voice session ended.');
+    if (resetTimeoutRef.current) clearTimeout(resetTimeoutRef.current);
+    resetTimeoutRef.current = setTimeout(() => {
       setOrbState('idle');
     }, 1500);
-  }, [addTranscript]);
+  }, [addTranscript, voiceLifecycle]);
+
+  const handleEndConversation = useCallback(() => finishConversation('user'), [finishConversation]);
 
   // Clean up on unmount
   useEffect(() => {
     return () => {
-      if (vapiRef.current) {
-        try {
-          vapiRef.current.stop();
-        } catch {}
-      }
+      startAttemptRef.current += 1;
+      voiceLifecycle.cancel();
+      const vapiInstance = vapiRef.current;
+      vapiRef.current = null;
+      if (vapiInstance) void vapiInstance.stop().catch(() => {});
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
       }
+      if (resetTimeoutRef.current) clearTimeout(resetTimeoutRef.current);
     };
-  }, []);
+  }, [voiceLifecycle]);
 
   // Lazy initialize Vapi on explicit user button click
   const handleStartConversation = async () => {
+    if (!voiceLifecycle.begin()) return;
+    const attemptId = ++startAttemptRef.current;
+    if (resetTimeoutRef.current) clearTimeout(resetTimeoutRef.current);
+    resetTimeoutRef.current = null;
     setErrorMessage('');
     setOrbState('connecting');
 
     try {
       // 1. Request microphone access explicitly
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (attemptId !== startAttemptRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       setHasMicPermission(true);
 
       // 2. Fetch Vapi config from server (keeps VAPI_ASSISTANT_ID server-side)
       const configRes = await fetch('/api/voice/config');
+      if (attemptId !== startAttemptRef.current) return;
       const vapiConfig = configRes.ok ? await configRes.json() : { publicKey: '', assistantId: '', configured: false };
 
       // 3. Dynamically import @vapi-ai/web (lazy bundle loading)
       const { default: Vapi } = await import('@vapi-ai/web');
+      if (attemptId !== startAttemptRef.current) return;
 
       const publicKey = vapiConfig.publicKey || process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY || '';
       const assistantId = vapiConfig.assistantId || '';
@@ -248,13 +307,16 @@ export function VoiceClient() {
 
         // Subscribe to Vapi events
         vapiInstance.on('call-start', () => {
+          if (vapiRef.current !== vapiInstance) return;
+          voiceLifecycle.connected();
           setIsVapiActive(true);
           setOrbState('listening');
-          addTranscript('system', 'Connected to NavAura Voice AI.');
+          addTranscript('system', 'Connected to Mom’s Magic Voice AI.');
         });
 
         vapiInstance.on('call-end', () => {
-          handleEndConversation();
+          if (vapiRef.current !== vapiInstance) return;
+          finishConversation('remote');
         });
 
         vapiInstance.on('speech-start', () => {
@@ -272,6 +334,7 @@ export function VoiceClient() {
         vapiInstance.on('message', async (rawMsg: unknown) => {
           const message = rawMsg as VapiMessage;
           // Transcript message
+          if (vapiRef.current !== vapiInstance) return;
           if (message?.type === 'transcript') {
             if (message.transcriptType === 'final') {
               if (message.role === 'user' && message.transcript) {
@@ -284,24 +347,30 @@ export function VoiceClient() {
 
           // Function/tool call message
           if (message?.type === 'function-call' || message?.type === 'tool-calls') {
-            const toolCalls = message.toolCalls || (message.functionCall ? [message.functionCall] : []);
+            const toolCalls = message.toolCallList || message.toolCalls || (message.functionCall ? [message.functionCall] : []);
             for (const call of toolCalls) {
+              if (vapiRef.current !== vapiInstance) return;
               const name = call.name || call.function?.name || '';
               const rawArgs = call.parameters || call.function?.arguments || {};
               const params: Record<string, unknown> = typeof rawArgs === 'string' ? JSON.parse(rawArgs) : (rawArgs as Record<string, unknown>);
               setOrbState('thinking');
-              await executeTool(name, params);
-              addTranscript('system', `Action ${name} executed`, name);
+              const result = await executeTool(name, params);
+              const contextMessage = result.success
+                ? `Verified app data for ${name}: ${JSON.stringify(result.data ?? result)}`
+                : `The app data request ${name} failed: ${result.error || 'No result was returned.'}. Do not guess or claim it succeeded.`;
+              vapiInstance.send({ type: 'add-message', message: { role: 'system', content: contextMessage } });
+              addTranscript('system', result.success ? `Checked ${name}.` : result.error || `Could not complete ${name}.`, name);
               setOrbState('speaking');
             }
           }
         });
 
         vapiInstance.on('error', (err: unknown) => {
+          if (vapiRef.current !== vapiInstance) return;
           console.error('Vapi session error:', err);
           const msg = err instanceof Error ? err.message : 'Voice connection encountered an issue.';
           setErrorMessage(msg);
-          setOrbState('error');
+          finishConversation('error');
         });
 
         // Start Vapi Call with Assistant ID or configured overrides
@@ -317,26 +386,32 @@ export function VoiceClient() {
             },
             model: {
               provider: 'custom-llm',
-              url: `${window.location.origin}/api/voice/chat`,
+              url: `${window.location.origin}/api/voice`,
+              model: 'moms-magic-assistant',
+              tools: CLIENT_VOICE_TOOLS,
             },
             voice: {
               provider: 'playht',
               voiceId: 's3://voice-cloning-zero-shot/d9ff78ba-d016-47f6-b0ef-dd630f59414e/female-cs/manifest.json', // Emma
             },
-            firstMessage: `Hello ${motherName}. I'm NavAura. How can I support you and your little ones today?`,
+            firstMessage: `Hello ${motherName}. I'm Mom’s Magic. How can I support you and your little ones today?`,
+            clientMessages: ['tool-calls'],
           });
         }
       } else {
         // Fallback / Demonstration mode when keys are pending deployment
+        voiceLifecycle.connected();
         setIsVapiActive(true);
         setOrbState('listening');
         addTranscript('system', 'Voice AI active (Demonstration & Speech mode).');
         addTranscript(
           'assistant',
-          `Hello ${motherName}. I'm NavAura, your voice companion. I have context for Ava (${children[0]?.name ? `${children[0].name}, ${calculateBabyAge(children[0].birthDate).formatted}` : '8 months'}) and Mira (${children[1]?.name ? `${children[1].name}, ${calculateBabyAge(children[1].birthDate).formatted}` : '2 months'}). What can I check or log for you?`
+          `Hello ${motherName}. I'm Mom’s Magic, your voice companion. I have context for Ava (${children[0]?.name ? `${children[0].name}, ${calculateBabyAge(children[0].birthDate).formatted}` : '8 months'}) and Mira (${children[1]?.name ? `${children[1].name}, ${calculateBabyAge(children[1].birthDate).formatted}` : '2 months'}). What can I check or log for you?`
         );
       }
     } catch (err: unknown) {
+      if (attemptId !== startAttemptRef.current) return;
+      voiceLifecycle.failStart();
       console.error('Microphone or Vapi initialization failed:', err);
       const isNotAllowed = err instanceof Error && err.name === 'NotAllowedError';
       if (isNotAllowed) setHasMicPermission(false);
@@ -344,6 +419,10 @@ export function VoiceClient() {
         streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
       }
+      const failedVapiInstance = vapiRef.current;
+      vapiRef.current = null;
+      if (failedVapiInstance) void failedVapiInstance.stop().catch(() => {});
+      setIsVapiActive(false);
       setErrorMessage(
         isNotAllowed
           ? 'Microphone permission was denied. Please allow microphone access in your browser.'
@@ -380,81 +459,53 @@ export function VoiceClient() {
     setOrbState('thinking');
 
     try {
-      // Send to Groq Voice reasoning backend
-      const res = await fetch('/api/voice/chat', {
+      const conversationMessages = [
+        ...transcriptMessages
+          .filter((message) => message.role === 'user' || message.role === 'assistant')
+          .slice(-20)
+          .map(({ role, content }) => ({ role, content })),
+        { role: 'user', content: text },
+      ];
+      const profile = {
+        motherName,
+        postpartumDay: postpartumAge.day,
+        postpartumStage: postpartumAge.stage,
+        feedingMethod,
+        dietaryRestrictions,
+        motherComplications,
+        children: children.map((child) => {
+          const age = calculateBabyAge(child.birthDate);
+          return {
+            id: child.id,
+            name: child.name,
+            ageMonths: age.months,
+            ageFormatted: age.formatted,
+            complications: child.complications,
+          };
+        }),
+      };
+
+      // Voice quick prompts and dashboard chat share the same authenticated service.
+      const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          messages: [{ role: 'user', content: text }],
-          motherContext: {
-            name: motherName,
-            postpartumDay: postpartumAge.day,
-            postpartumStage: postpartumAge.stage,
-            feedingMethod,
-            dietaryRestrictions,
-            complications: motherComplications,
-          },
-          childrenContext: children.map((c) => {
-            const age = calculateBabyAge(c.birthDate);
-            return {
-              id: c.id,
-              name: c.name,
-              ageMonths: age.months,
-              ageFormatted: age.formatted,
-              developmentalStage: calculateChildStage(age.months),
-              feedingMethod: c.feedingMethod,
-              complications: c.complications,
-            };
-          }),
+          message: text,
+          profile,
+          messages: conversationMessages,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
       });
 
       const data = await res.json();
-      const choiceMsg = data.message;
-
-      // If model returned a tool call
-      if (choiceMsg?.tool_calls && choiceMsg.tool_calls.length > 0) {
-        for (const tc of choiceMsg.tool_calls) {
-          const fnName = tc.function.name;
-          const fnArgs = JSON.parse(tc.function.arguments || '{}');
-          const result = await executeTool(fnName, fnArgs);
-
-          // Synthesize response based on tool result
-          if (fnName === 'get_feeding_history' || fnName === 'get_todays_feeding_summary') {
-            const childName = result.childName || fnArgs.child_name || 'your baby';
-            const feeds = (result.data || result.feeds || []) as Array<{ feeding_type: string; amount_ml?: number; food_name?: string }>;
-            if (feeds.length === 0) {
-              addTranscript('assistant', `${childName} doesn't have any logged feeds yet today.`);
-            } else {
-              const summary = feeds
-                .map((f) => `${f.feeding_type}${f.amount_ml ? ` (${f.amount_ml} ml)` : ''}${f.food_name ? ` of ${f.food_name}` : ''}`)
-                .join(', ');
-              addTranscript('assistant', `${childName} has ${feeds.length} logged feed${feeds.length > 1 ? 's' : ''} today: ${summary}.`);
-            }
-          } else if (fnName === 'log_feeding') {
-            addTranscript('assistant', result.message || `Done. I've logged the feeding.`);
-          } else if (fnName === 'get_hydration') {
-            const hyd = result.data as { todayTotalMl?: number; percentOfGoal?: number } | undefined;
-            addTranscript(
-              'assistant',
-              `You have logged ${((hyd?.todayTotalMl || 0) / 1000).toFixed(1)} L of water today, which is ${hyd?.percentOfGoal || 0}% of your 2.5 L lactation goal.`
-            );
-          } else if (fnName === 'log_hydration') {
-            addTranscript('assistant', result.message || `Done. Added to today's hydration log.`);
-          } else {
-            addTranscript('assistant', choiceMsg.content || `I've updated that for you.`);
-          }
-        }
-      } else if (choiceMsg?.content) {
-        addTranscript('assistant', choiceMsg.content);
-      } else {
-        addTranscript('assistant', 'I am here with you. How can I help with nutrition and feeding today?');
-      }
+      if (!res.ok) throw new Error(data.error || 'Voice response service is unavailable.');
+      if (!data.reply) throw new Error('The voice service returned no response. Please try again.');
+      addTranscript('assistant', data.reply);
 
       setOrbState(isVapiActive ? 'listening' : 'idle');
     } catch (err) {
       console.error('Groq query error:', err);
-      addTranscript('assistant', "I couldn't complete that just now. Please try again.");
+      addTranscript('system', err instanceof Error ? err.message : "I couldn't complete that just now. Please try again.");
       setOrbState(isVapiActive ? 'listening' : 'idle');
     }
   };
@@ -539,10 +590,11 @@ export function VoiceClient() {
             {!isVapiActive ? (
               <button
                 onClick={handleStartConversation}
-                className="inline-flex items-center gap-3 px-8 py-4 rounded-full bg-[#292628] text-white text-sm font-bold shadow-[0_8px_25px_rgba(41,38,40,0.25)] hover:bg-[#4E4445] active:scale-95 transition"
+                disabled={orbState === 'connecting'}
+                className="inline-flex items-center gap-3 px-8 py-4 rounded-full bg-[#292628] text-white text-sm font-bold shadow-[0_8px_25px_rgba(41,38,40,0.25)] hover:bg-[#4E4445] active:scale-95 transition disabled:cursor-wait disabled:opacity-60"
               >
                 <Mic className="w-5 h-5 text-[#EBC5D7]" />
-                <span>Start Conversation</span>
+                <span>{orbState === 'connecting' ? 'Connecting…' : 'Start Conversation'}</span>
               </button>
             ) : (
               <>
@@ -608,7 +660,7 @@ export function VoiceClient() {
           <div>
             <h4 className="text-sm font-bold text-[#292628]">Clinical Safety & Multi-Child Protection</h4>
             <p className="text-xs text-[#827779]">
-              NavAura provides educational nutritional guidance according to WHO/UNICEF standards. Actions disambiguate between Ava and Mira before updating health records.
+              Mom’s Magic provides educational nutritional guidance according to WHO/UNICEF standards. Actions disambiguate between Ava and Mira before updating health records.
             </p>
           </div>
         </div>

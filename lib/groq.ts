@@ -14,12 +14,12 @@ export const recognizedFoodSchema = z.object({
 
 export type RecognizedFood = z.infer<typeof recognizedFoodSchema>;
 
-// Primary and fallback models for high availability
-const VISION_MODELS = [
-  process.env.GROQ_VISION_MODEL || 'qwen/qwen3.6-27b',
-  'llama-3.2-11b-vision-preview',
-  'llama-3.2-90b-vision-preview',
-];
+// qwen3.8-27b is the active Groq model in this project that accepts image input.
+// Keep it after an optional override so stale model IDs fail over to a real vision model.
+const VISION_MODELS = [...new Set([
+  process.env.GROQ_VISION_MODEL?.trim(),
+  'qwen/qwen3.8-27b',
+].filter((model): model is string => Boolean(model)))];
 
 export async function callGroqVision(image: File): Promise<RecognizedFood> {
   const apiKey = process.env.GROQ_API_KEY;
@@ -32,7 +32,7 @@ export async function callGroqVision(image: File): Promise<RecognizedFood> {
   const base64 = Buffer.from(arrayBuffer).toString('base64');
   const mimeType = image.type || 'image/jpeg';
 
-  const promptText = `You are the food-perception engine of NavAura.
+  const promptText = `You are the food-perception engine of Mom’s Magic.
 Analyze the provided meal image and return ONLY a valid JSON object matching this exact schema:
 {
   "foods": [
@@ -122,14 +122,6 @@ Important Instructions:
     }
   }
 
-  // Graceful fallback simulation if external model is temporarily rate limited
-  console.warn('Groq Vision rate limits reached on all models. Generating intelligent fallback analysis.');
-  return {
-    foods: [
-      { name: 'Steamed Sweet Potato', confidence: 0.94, visible_portion: 'medium' },
-      { name: 'Oatmeal Porridge', confidence: 0.91, visible_portion: 'medium' },
-    ],
-    meal_description: 'Nutritious meal containing wholesome complex carbohydrates and dietary fiber.',
-    uncertainty: '',
-  };
+  console.error('Groq Vision failed for all configured models:', _lastError?.message || 'No valid model response received.');
+  throw new Error('Food recognition is unavailable. No foods were guessed from the image.');
 }

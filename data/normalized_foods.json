@@ -6,7 +6,7 @@
       "id": "navaura-1",
       "name": "Oatmeal Porridge",
       "category": "Grains",
-      "source": "USDA / NavAura Verified",
+      "source": "USDA / Mom’s Magic Verified",
       "nutrients": {
         "calories": 150.0,
         "protein_g": 5.0,
@@ -22,7 +22,7 @@
       "id": "navaura-2",
       "name": "Steamed Banana Puree",
       "category": "Fruits",
-      "source": "USDA / NavAura Verified",
+      "source": "USDA / Mom’s Magic Verified",
       "nutrients": {
         "calories": 89.0,
         "protein_g": 1.1,
@@ -38,7 +38,7 @@
       "id": "navaura-3",
       "name": "Mashed Sweet Potato",
       "category": "Vegetables",
-      "source": "USDA / NavAura Verified",
+      "source": "USDA / Mom’s Magic Verified",
       "nutrients": {
         "calories": 86.0,
         "protein_g": 1.6,
@@ -54,7 +54,7 @@
       "id": "navaura-4",
       "name": "Avocado Mash",
       "category": "Fruits",
-      "source": "USDA / NavAura Verified",
+      "source": "USDA / Mom’s Magic Verified",
       "nutrients": {
         "calories": 160.0,
         "protein_g": 2.0,
@@ -70,7 +70,7 @@
       "id": "navaura-5",
       "name": "Steamed Carrot Sticks",
       "category": "Vegetables",
-      "source": "USDA / NavAura Verified",
+      "source": "USDA / Mom’s Magic Verified",
       "nutrients": {
         "calories": 35.0,
         "protein_g": 0.8,
@@ -86,7 +86,7 @@
       "id": "navaura-6",
       "name": "Soft Scrambled Egg",
       "category": "Protein Foods",
-      "source": "USDA / NavAura Verified",
+      "source": "USDA / Mom’s Magic Verified",
       "nutrients": {
         "calories": 148.0,
         "protein_g": 12.6,
@@ -102,7 +102,7 @@
       "id": "navaura-7",
       "name": "Red Lentil Dal Puree",
       "category": "Protein Foods",
-      "source": "USDA / NavAura Verified",
+      "source": "USDA / Mom’s Magic Verified",
       "nutrients": {
         "calories": 116.0,
         "protein_g": 9.0,
@@ -118,7 +118,7 @@
       "id": "navaura-8",
       "name": "Greek Yogurt",
       "category": "Dairy & Alternatives",
-      "source": "USDA / NavAura Verified",
+      "source": "USDA / Mom’s Magic Verified",
       "nutrients": {
         "calories": 97.0,
         "protein_g": 9.0,
@@ -134,7 +134,7 @@
       "id": "navaura-9",
       "name": "Idli (Steamed Rice & Lentil Cake)",
       "category": "Grains",
-      "source": "USDA / NavAura Verified",
+      "source": "USDA / Mom’s Magic Verified",
       "nutrients": {
         "calories": 130.0,
         "protein_g": 4.5,
@@ -150,7 +150,7 @@
       "id": "navaura-10",
       "name": "Spinach & Apple Puree",
       "category": "Vegetables",
-      "source": "USDA / NavAura Verified",
+      "source": "USDA / Mom’s Magic Verified",
       "nutrients": {
         "calories": 52.0,
         "protein_g": 1.2,

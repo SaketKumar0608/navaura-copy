@@ -33,7 +33,7 @@ export function VoiceTranscript({ messages, onClear, isStreaming }: VoiceTranscr
         </div>
         <p className="text-sm font-semibold text-[#292628]">Live conversation transcript</p>
         <p className="text-xs text-[#827779] mt-0.5 max-w-sm">
-          Spoken queries and NavAura&apos;s voice responses will appear here dynamically during your session.
+          Spoken queries and Mom’s Magic&apos;s voice responses will appear here dynamically during your session.
         </p>
       </div>
     );
@@ -102,7 +102,7 @@ export function VoiceTranscript({ messages, onClear, isStreaming }: VoiceTranscr
                 >
                   <div className="flex items-center justify-between gap-4 mb-1">
                     <span className={`text-[10px] font-bold uppercase tracking-wider ${isUser ? 'text-[#EBC5D7]' : 'text-[#C9969A]'}`}>
-                      {isUser ? 'You' : 'NavAura (Emma)'}
+                      {isUser ? 'You' : 'Mom’s Magic (Emma)'}
                     </span>
                     <span className={`text-[9px] ${isUser ? 'text-white/60' : 'text-[#827779]'}`}>
                       {msg.timestamp}

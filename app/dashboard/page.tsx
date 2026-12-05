@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/app-shell';
 import { ChildSwitcher } from '@/components/child-switcher';
+import { SOS_CALL_HREF } from '@/lib/sos-guidance';
 import { useChildren } from '@/components/child-context';
 import { calculateBabyAge, calculatePostpartumAge } from '@/lib/age';
 
@@ -240,70 +241,49 @@ export default function DashboardPage() {
     selectedChild,
   } = useChildren();
 
-  const [waterMl, _setWaterMl] = useState(() => {
-    if (typeof window === 'undefined') return 0;
-    try {
-      const hydStr = localStorage.getItem('navaura_hydration_logs');
-      if (hydStr) {
-        const logs: HydrationLog[] = JSON.parse(hydStr);
-        const todayStr = new Date().toISOString().split('T')[0];
-        return logs
-          .filter((l) => l.logged_at && l.logged_at.startsWith(todayStr))
-          .reduce((acc, l) => acc + (Number(l.amount_ml) || 0), 0);
-      }
-    } catch {}
-    return 0;
-  });
-
-  const [mealsCount, _setMealsCount] = useState(() => {
-    if (typeof window === 'undefined') return 0;
-    try {
-      const mealsStr = localStorage.getItem('navaura_saved_meals');
-      if (mealsStr) {
-        const m: SavedMeal[] = JSON.parse(mealsStr);
-        return m.length;
-      }
-    } catch {}
-    return 0;
-  });
-
-  const [wellnessScore, _setWellnessScore] = useState<number>(() => {
-    if (typeof window === 'undefined') return 3;
-    try {
-      const wellStr = localStorage.getItem('navaura_wellness_logs');
-      if (wellStr) {
-        const w: WellnessLog[] = JSON.parse(wellStr);
-        if (w.length > 0) return w[0].energy_rating || 3;
-      }
-    } catch {}
-    return 3;
-  });
-
-  const [foodIntrosCount, _setFoodIntrosCount] = useState(() => {
-    if (typeof window === 'undefined') return 0;
-    try {
-      const introStr = localStorage.getItem('navaura_food_introductions');
-      if (introStr) {
-        const intros: FoodIntro[] = JSON.parse(introStr);
-        return intros.length;
-      }
-    } catch {}
-    return 0;
-  });
+  const [waterMl, setWaterMl] = useState(0);
+  const [mealsCount, setMealsCount] = useState(0);
+  const [wellnessScore, setWellnessScore] = useState(3);
+  const [foodIntrosCount, setFoodIntrosCount] = useState(0);
 
   const [activeFilter, setActiveFilter] = useState('Recovery');
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState<Array<{ sender: 'user' | 'ai'; text: string }>>([]);
   const [isAnswering, setIsAnswering] = useState(false);
-  const [bookmarked, setBookmarked] = useState<Set<string>>(() => {
-    if (typeof window === 'undefined') return new Set();
-    try {
-      const bmStr = localStorage.getItem('navaura_bookmarks');
-      if (bmStr) return new Set(JSON.parse(bmStr));
-    } catch {}
-    return new Set();
-  });
+  const [bookmarked, setBookmarked] = useState<Set<string>>(() => new Set());
   const chatEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      await Promise.resolve();
+      if (!active) return;
+      try {
+        const todayStr = new Date().toISOString().split('T')[0];
+        const hydStr = localStorage.getItem('navaura_hydration_logs');
+        if (hydStr) {
+          const logs: HydrationLog[] = JSON.parse(hydStr);
+          setWaterMl(logs.filter((log) => log.logged_at?.startsWith(todayStr)).reduce((sum, log) => sum + (Number(log.amount_ml) || 0), 0));
+        }
+
+        const mealsStr = localStorage.getItem('navaura_saved_meals');
+        if (mealsStr) setMealsCount((JSON.parse(mealsStr) as SavedMeal[]).length);
+
+        const wellnessStr = localStorage.getItem('navaura_wellness_logs');
+        if (wellnessStr) {
+          const logs: WellnessLog[] = JSON.parse(wellnessStr);
+          if (logs.length > 0) setWellnessScore(logs[0].energy_rating || 3);
+        }
+
+        const introsStr = localStorage.getItem('navaura_food_introductions');
+        if (introsStr) setFoodIntrosCount((JSON.parse(introsStr) as FoodIntro[]).length);
+
+        const bookmarksStr = localStorage.getItem('navaura_bookmarks');
+        if (bookmarksStr) setBookmarked(new Set(JSON.parse(bookmarksStr) as string[]));
+      } catch {}
+    })();
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -370,31 +350,24 @@ export default function DashboardPage() {
     };
 
     try {
+      const conversation = [
+        ...chatMessages.map((entry) => ({ role: entry.sender === 'user' ? 'user' as const : 'assistant' as const, content: entry.text })),
+        { role: 'user' as const, content: userMsg },
+      ];
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: userMsg, profile }),
+        body: JSON.stringify({ message: userMsg, profile, messages: conversation, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Chat service is unavailable.');
       if (data.reply) {
         setChatMessages((prev) => [...prev, { sender: 'ai', text: data.reply }]);
       } else {
         throw new Error('No reply');
       }
-    } catch {
-      // Local fallback
-      let fallback = `At day ${postpartumStage.day} postpartum, focus on iron-rich foods like lentils and spinach, and stay hydrated toward your 2.5 L target. You're doing wonderfully, ${motherName}. 💗`;
-      const ml = userMsg.toLowerCase();
-      if (ml.includes('water') || ml.includes('hydrat')) {
-        fallback = `You've logged ${(waterMl / 1000).toFixed(1)} L today. Aim for ${Math.max(0, 2500 - waterMl)} mL more — warm herbal teas and electrolyte water count!`;
-      } else if (ml.includes('baby') || ml.includes('solid') || ml.includes('food')) {
-        fallback = babyAge.months >= 6
-          ? `${babyName} at ${babyAge.formatted} is ready for smooth purees. Try sweet potato, banana, or avocado — introduce one new food every 3 days.`
-          : `${babyName} at ${babyAge.formatted} needs only breast milk or formula right now — no solids yet per WHO guidelines.`;
-      } else if (ml.includes('tired') || ml.includes('energy')) {
-        fallback = `Postpartum fatigue on day ${postpartumStage.day} is completely normal. Boost iron with soaked almonds and spinach, and rest whenever ${babyName} sleeps. 🌿`;
-      }
-      setChatMessages((prev) => [...prev, { sender: 'ai', text: fallback }]);
+    } catch (error) {
+      setChatMessages((prev) => [...prev, { sender: 'ai', text: error instanceof Error ? error.message : 'Mom’s Magic could not respond. Please try again.' }]);
     } finally {
       setIsAnswering(false);
     }
@@ -417,6 +390,11 @@ export default function DashboardPage() {
       <div className="space-y-5">
         {/* Multi-Child Switcher */}
         <ChildSwitcher />
+
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-[26px] border border-red-200 bg-red-50/90 p-4 text-red-950 shadow-sm sm:px-6">
+          <Link href="/sos" className="min-w-[12rem] flex-1 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-700"><span className="block text-sm font-bold">Mom’s SOS</span><span className="mt-0.5 block text-xs text-red-900">Emergency help, provider search, and private notes</span><span className="mt-2 inline-block rounded-full border border-red-300 px-3 py-1.5 text-xs font-bold">Open SOS options</span></Link>
+          <a href={SOS_CALL_HREF} className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full bg-red-700 px-5 py-3 text-sm font-bold text-white transition hover:bg-red-800"><span aria-hidden="true">☎</span>Call 112 now</a>
+        </section>
 
         {/* Filter Pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs font-semibold">
@@ -554,7 +532,7 @@ export default function DashboardPage() {
               </Link>
             </div>
 
-            {/* Talk to NavAura Voice AI Entry Card */}
+            {/* Talk to Mom’s Magic Voice AI Entry Card */}
             <Link
               href="/voice"
               className="group relative overflow-hidden rounded-[32px] glass-card p-5 md:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border border-white/90 bg-gradient-to-r from-[#FAF3F4] via-[#F3DCE1]/60 to-[#F2D0C1]/50 hover:shadow-md transition duration-300"
@@ -571,13 +549,13 @@ export default function DashboardPage() {
                     Need help without typing?
                   </h4>
                   <p className="text-xs text-[#4E4445]">
-                    Speak naturally with NavAura about feedings, water intake, meal ideas, or baby wellness.
+                    Speak naturally with Mom’s Magic about feedings, water intake, meal ideas, or baby wellness.
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#292628] text-white text-xs font-bold shadow-md group-hover:bg-[#4E4445] transition shrink-0">
-                <span>Talk to NavAura</span>
+                <span>Talk to Mom’s Magic</span>
                 <ChevronRight className="w-4 h-4 text-[#EBC5D7]" />
               </div>
             </Link>
@@ -656,7 +634,7 @@ export default function DashboardPage() {
               {/* Quick prompts if no conversation yet */}
               {chatMessages.length === 0 && (
                 <div className="py-4 space-y-2">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#827779] text-center">Ask NavAura</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#827779] text-center">Ask Mom’s Magic</p>
                   {[
                     `What should I eat on day ${postpartumStage.day}?`,
                     `Is ${babyName} ready for solids at ${babyAge.months} months?`,
@@ -683,7 +661,7 @@ export default function DashboardPage() {
                       <div className="flex items-center gap-1.5" style={{ justifyContent: msg.sender === 'user' ? 'flex-end' : 'flex-start' }}>
                         <div className={`h-2 w-2 rounded-full ${msg.sender === 'user' ? 'bg-[#C9969A]' : 'bg-[#D9A7AE]'}`} />
                         <span className="text-[10px] font-bold uppercase tracking-wider text-[#827779]">
-                          {msg.sender === 'user' ? 'You' : 'NavAura'}
+                          {msg.sender === 'user' ? 'You' : 'Mom’s Magic'}
                         </span>
                       </div>
                       <div
@@ -699,7 +677,7 @@ export default function DashboardPage() {
                   ))}
                   {isAnswering && (
                     <div className="text-left space-y-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#827779]">NavAura</span>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#827779]">Mom’s Magic</span>
                       <div className="inline-block rounded-2xl p-3 text-xs bg-white text-[#827779] shadow-xs border border-white animate-pulse">
                         Consulting maternal & pediatric nutrition guidelines…
                       </div>

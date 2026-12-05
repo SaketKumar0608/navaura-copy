@@ -1,4 +1,4 @@
-# NavAura Deployment Guide
+# Mom’s Magic Deployment Guide
 
 Complete end-to-end setup for production deployment with Supabase authentication, database, and storage.
 
@@ -29,12 +29,18 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-anon-key
 
 # Groq API Configuration
 GROQ_API_KEY=your-groq-api-key
-GROQ_VISION_MODEL=qwen/qwen3.6-27b
+GROQ_VISION_MODEL=qwen/qwen3.8-27b
 
 # Supabase Service Role (for server-side operations)
 # Find this in Supabase Settings > API > Service Role Key
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+
+# Optional SOS provider discovery (Google Maps Platform Places API New)
+# Server-only key; do not add the NEXT_PUBLIC_ prefix.
+GOOGLE_MAPS_API_KEY=your-server-side-google-maps-places-key
 ```
+
+Mom’s SOS shows a configuration message and no provider cards until this key is set. Enable Places API (New) and billing in Google Cloud, restrict the key to the server environment, and restart the app after changing `.env.local`. Provider search sends the location or area only after the user checks the consent box and starts a search. The call-to-112 link is independent of this key.
 
 **Where to find these values in Supabase:**
 - URL and Keys: Project Settings > API
@@ -58,7 +64,7 @@ Expected output: "4 pass" (all tests pass)
 1. Log in to [supabase.com](https://supabase.com)
 2. Click "New Project"
 3. Fill in:
-   - Name: `navaura`
+   - Name: `moms-magic`
    - Database Password: Generate strong password
    - Region: Choose closest to your users
 4. Click "Create new project" (takes ~2 minutes)
@@ -383,7 +389,7 @@ https://www.yourdomain.com
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                        NavAura App (Next.js)                    │
+│                        Mom’s Magic App (Next.js)                    │
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                 │
 │  /auth/sign-in, /auth/sign-up  ──► Supabase Auth               │
@@ -455,4 +461,4 @@ For issues or questions:
 ---
 
 **Last Updated**: 2024
-**NavAura Version**: 0.1.0
+**Mom’s Magic Version**: 0.1.0

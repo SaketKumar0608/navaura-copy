@@ -19,7 +19,7 @@ export default function SettingsPage() {
           </div>
 
           <p className="text-xs text-[#4E4445] leading-relaxed">
-            NavAura protects all mother and infant records with Supabase Row Level Security (RLS). Server-side Groq Vision processing ensures secret keys remain strictly unexposed to browser clients.
+            Mom’s Magic protects all mother and infant records with Supabase Row Level Security (RLS). Server-side Groq Vision processing ensures secret keys remain strictly unexposed to browser clients.
           </p>
 
           <div className="space-y-3 pt-2">

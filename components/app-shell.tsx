@@ -14,6 +14,7 @@ import {
   LayoutGrid,
   LogOut,
   Mic,
+  Siren,
   Search,
   Settings,
   User,
@@ -24,8 +25,9 @@ import { createClient } from '@/lib/supabase/client';
 
 const generalNav = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutGrid },
-  { href: '/voice', label: 'Talk to NavAura', icon: Mic },
+  { href: '/voice', label: 'Talk to Mom’s Magic', icon: Mic },
   { href: '/care-circle', label: 'Care Circle', icon: Users },
+  { href: '/sos', label: 'Mom’s SOS', icon: Siren },
   { href: '/scanner', label: 'Meal Scanner', icon: Camera },
   { href: '/journey', label: 'Baby Journey', icon: Compass },
   { href: '/feeding', label: 'Feeding Log', icon: Baby },
@@ -47,6 +49,7 @@ const mobileNavItems = [
   { href: '/dashboard', label: 'Home', icon: LayoutGrid },
   { href: '/voice', label: 'Voice', icon: Mic },
   { href: '/care-circle', label: 'Care', icon: Users },
+  { href: '/sos', label: 'SOS', icon: Siren },
   { href: '/scanner', label: 'Scan', icon: Camera },
   { href: '/journey', label: 'Journey', icon: Compass },
   { href: '/feeding', label: 'Feeding', icon: Baby },
@@ -74,11 +77,11 @@ export function AppShell({ children, title }: { children: ReactNode; title: stri
         {/* Left Floating Sidebar */}
         <aside className="hidden w-64 xl:w-72 shrink-0 lg:flex flex-col justify-between">
           <div>
-            {/* NavAura Logo with 3D Orb */}
+            {/* Mom’s Magic Logo with 3D Orb */}
             <Link href="/dashboard" className="flex items-center gap-3.5 px-3 py-2 mb-8 group">
               <div className="h-10 w-10 rounded-full orb-glow group-hover:scale-105 transition duration-300 shrink-0" />
               <div>
-                <h1 className="text-2xl font-bold tracking-tight text-[#292628] font-serif">NavAura</h1>
+                <h1 className="text-2xl font-bold tracking-tight text-[#292628] font-serif">Mom’s Magic</h1>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#827779]">Wellness Companion</p>
               </div>
             </Link>

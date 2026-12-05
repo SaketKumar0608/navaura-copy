@@ -148,7 +148,7 @@ async function runViaManagementAPI(sql: string): Promise<{ ok: boolean; message:
 }
 
 async function main() {
-  console.log('Creating NavAura database tables via Supabase Management API...\n');
+  console.log('Creating Mom’s Magic database tables via Supabase Management API...\n');
 
   // Try Management API
   const testResult = await runViaManagementAPI('SELECT 1 AS test');

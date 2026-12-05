@@ -1,4 +1,4 @@
-# 🌸 NavAura
+# 🌸 Mom’s Magic
 
 ### AI-Powered Maternal & Infant Nutrition Companion
 
@@ -16,7 +16,7 @@
 
 ---
 
-## ✨ What is NavAura?
+## ✨ What is Mom’s Magic?
 
 Postpartum care has an overlooked problem:
 
@@ -26,9 +26,9 @@ A mother may be recovering from childbirth, managing hydration and nutrition, wh
 
 Most nutrition tools treat these as separate problems.
 
-**NavAura connects them.**
+**Mom’s Magic connects them.**
 
-With a single meal photo, NavAura creates two distinct perspectives:
+With a single meal photo, Mom’s Magic creates two distinct perspectives:
 
 ### 🤍 FOR YOU — Mother
 
@@ -54,19 +54,6 @@ Age-aware feeding and safety guidance including:
 
 ---
 
-# 🚀 Live Demo
-
-### 🌐 Try NavAura
-
-**https://navaura.vercel.app/**
-
-The application is deployed and fully functional as an end-to-end web experience.
-
-### 💻 Source Code
-
-**https://github.com/ViivianREINE/NavAura-AI-powered-maternal-and-infant-nutrition-companion**
-
----
 
 # 🎯 The Problem
 
@@ -93,19 +80,19 @@ Existing solutions often focus on either:
 * maternal wellness, **or**
 * infant feeding.
 
-NavAura brings both into one system.
+Mom’s Magic brings both into one system.
 
 Instead of asking:
 
 > “What is healthy?”
 
-NavAura asks:
+Mom’s Magic asks:
 
 > **“Healthy and appropriate for whom, at what stage, and in what context?”**
 
 ---
 
-# 🌸 The NavAura Experience
+# 🌸 The Mom’s Magic Experience
 
 ## 1. 👩‍🍼 Maternal Journey
 
@@ -129,7 +116,7 @@ It's to provide **gentle, actionable context**.
 
 # 2. 👶 Infant Journey
 
-NavAura maintains individual child profiles with age-aware context.
+Mom’s Magic maintains individual child profiles with age-aware context.
 
 Each child can have their own:
 
@@ -186,7 +173,7 @@ Wellness Context       Complementary Feeding
 
 ### AI perception
 
-NavAura uses **Groq-powered multimodal vision** to identify foods from an uploaded meal image.
+Mom’s Magic uses **Groq-powered multimodal vision** to identify foods from an uploaded meal image.
 
 ### Verified nutrition
 
@@ -194,7 +181,7 @@ Identified foods are mapped against **USDA FoodData Central** rather than relyin
 
 ### Safety layer
 
-For infant-related decisions, NavAura combines AI perception with a **deterministic pediatric rules engine**.
+For infant-related decisions, Mom’s Magic combines AI perception with a **deterministic pediatric rules engine**.
 
 This is a deliberate architectural choice:
 
@@ -204,11 +191,11 @@ The LLM is not given unrestricted authority over infant safety decisions.
 
 ---
 
-# 🎙️ Talk to NavAura — Voice AI
+# 🎙️ Talk to Mom’s Magic — Voice AI
 
-One of NavAura's biggest differentiators is its **hands-free voice companion**.
+One of Mom’s Magic's biggest differentiators is its **hands-free voice companion**.
 
-Powered by **Vapi**, NavAura turns the nutrition companion into a conversational interface rather than another dashboard that requires constant tapping.
+Powered by **Vapi**, Mom’s Magic turns the nutrition companion into a conversational interface rather than another dashboard that requires constant tapping.
 
 ### Why voice?
 
@@ -221,13 +208,13 @@ A mother caring for an infant may have:
 
 So instead of opening multiple screens:
 
-> **“Talk to NavAura.”**
+> **“Talk to Mom’s Magic.”**
 
 ---
 
 ## 🗣️ Multilingual Voice Experience
 
-NavAura's voice agent is designed for **natural, multilingual conversational interaction**, making the experience more accessible to users who may be more comfortable speaking than typing.
+Mom’s Magic's voice agent is designed for **natural, multilingual conversational interaction**, making the experience more accessible to users who may be more comfortable speaking than typing.
 
 The voice layer uses **Vapi's real-time Web SDK**, with conversational speech recognition, reasoning, tool execution, and voice synthesis working together.
 
@@ -235,7 +222,7 @@ The experience is intentionally:
 
 ### **User initiated**
 
-NavAura does **not** continuously listen.
+Mom’s Magic does **not** continuously listen.
 
 The microphone is requested only after the user explicitly chooses:
 
@@ -249,7 +236,7 @@ This gives the user control over when voice interaction begins.
 
 The voice agent isn't just a chatbot.
 
-It can interact with NavAura's application through tools.
+It can interact with Mom’s Magic's application through tools.
 
 For example:
 
@@ -294,7 +281,7 @@ For example:
           Speech + Transcripts
                     │
                     ▼
-          NavAura Voice Routes
+          Mom’s Magic Voice Routes
                     │
           ┌─────────┼─────────┐
           │         │         │
@@ -328,7 +315,7 @@ This turns the voice agent into an **action-oriented AI interface** rather than 
 
 # 🧠 AI Architecture
 
-NavAura intentionally separates different responsibilities instead of asking one model to do everything.
+Mom’s Magic intentionally separates different responsibilities instead of asking one model to do everything.
 
 ```text
                  NAV AURA AI LAYER
@@ -366,7 +353,7 @@ But critical infant-feeding constraints benefit from:
 * predictable outcomes
 * traceable rules
 
-So NavAura uses a **hybrid AI architecture**.
+So Mom’s Magic uses a **hybrid AI architecture**.
 
 > **Generative where creativity and interpretation help.
 > Deterministic where safety and consistency matter.**
@@ -469,11 +456,11 @@ The system is designed around **individual user and child context**, allowing th
 
 # 🔐 Privacy & Security
 
-Because NavAura deals with sensitive wellness and family information, privacy was considered at the architecture level.
+Because Mom’s Magic deals with sensitive wellness and family information, privacy was considered at the architecture level.
 
 ### 🎙️ Explicit microphone activation
 
-NavAura does not globally listen.
+Mom’s Magic does not globally listen.
 
 Microphone access is requested only when the user explicitly starts a voice conversation.
 
@@ -554,7 +541,7 @@ The infant safety layer does not depend solely on unconstrained LLM generation.
 
 # 🧪 One-Click Demo Mode
 
-NavAura includes a demonstration mode designed to make the product easy to explore without requiring a complete real-world setup.
+Mom’s Magic includes a demonstration mode designed to make the product easy to explore without requiring a complete real-world setup.
 
 Synthetic profiles can demonstrate:
 
@@ -580,14 +567,14 @@ without spending several minutes configuring a profile.
 
 # 🖼️ Product Screenshots
 
-> A visual walkthrough of NavAura's core experiences.
+> A visual walkthrough of Mom’s Magic's core experiences.
 
 ---
 
 ## 🏠 Home / Landing
 
 <p align="center">
-  <img src="docs/screenshots/landing.png" alt="NavAura Home and Landing Page" width="900"/>
+  <img src="docs/screenshots/landing.png" alt="Mom’s Magic Home and Landing Page" width="900"/>
 </p>
 
 ---
@@ -595,7 +582,7 @@ without spending several minutes configuring a profile.
 ## 📊 Maternal + Infant Dashboard
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="NavAura Maternal and Infant Dashboard" width="900"/>
+  <img src="docs/screenshots/dashboard.png" alt="Mom’s Magic Maternal and Infant Dashboard" width="900"/>
 </p>
 
 ---
@@ -603,7 +590,7 @@ without spending several minutes configuring a profile.
 ## 📸 AI Meal Scanner
 
 <p align="center">
-  <img src="docs/screenshots/meal-scanner.png" alt="NavAura AI Meal Scanner" width="900"/>
+  <img src="docs/screenshots/meal-scanner.png" alt="Mom’s Magic AI Meal Scanner" width="900"/>
 </p>
 
 ---
@@ -611,7 +598,7 @@ without spending several minutes configuring a profile.
 ## 🤍🌷 One Plate. Two Journeys.
 
 <p align="center">
-  <img src="docs/screenshots/dual-analysis.png" alt="NavAura One Plate Two Journeys Dual Analysis" width="900"/>
+  <img src="docs/screenshots/dual-analysis.png" alt="Mom’s Magic One Plate Two Journeys Dual Analysis" width="900"/>
 </p>
 
 ---
@@ -619,7 +606,7 @@ without spending several minutes configuring a profile.
 ## 👶 Infant Feeding Journey
 
 <p align="center">
-  <img src="docs/screenshots/baby-journey.png" alt="NavAura Infant Feeding Journey" width="900"/>
+  <img src="docs/screenshots/baby-journey.png" alt="Mom’s Magic Infant Feeding Journey" width="900"/>
 </p>
 
 ---
@@ -627,15 +614,15 @@ without spending several minutes configuring a profile.
 ## 💧 Maternal Wellness
 
 <p align="center">
-  <img src="docs/screenshots/maternal-wellness.png" alt="NavAura Maternal Wellness Dashboard" width="900"/>
+  <img src="docs/screenshots/maternal-wellness.png" alt="Mom’s Magic Maternal Wellness Dashboard" width="900"/>
 </p>
 
 ---
 
-## 🎙️ Talk to NavAura
+## 🎙️ Talk to Mom’s Magic
 
 <p align="center">
-  <img src="docs/screenshots/voice-ai.png" alt="NavAura Voice AI Assistant" width="900"/>
+  <img src="docs/screenshots/voice-ai.png" alt="Mom’s Magic Voice AI Assistant" width="900"/>
 </p>
 
 ---
@@ -643,7 +630,7 @@ without spending several minutes configuring a profile.
 ## 📚 Verified Food Library
 
 <p align="center">
-  <img src="docs/screenshots/food-library.png" alt="NavAura Verified Food Library" width="900"/>
+  <img src="docs/screenshots/food-library.png" alt="Mom’s Magic Verified Food Library" width="900"/>
 </p>
 
 ---
@@ -651,7 +638,7 @@ without spending several minutes configuring a profile.
 ## 🔒 System & Security
 
 <p align="center">
-  <img src="docs/screenshots/security.png" alt="NavAura System Architecture and Security" width="900"/>
+  <img src="docs/screenshots/security.png" alt="Mom’s Magic System Architecture and Security" width="900"/>
 </p>
 
 ---
@@ -663,13 +650,13 @@ without spending several minutes configuring a profile.
 </div>
 ---
 
-# 🏆 Why NavAura Fits Technology for Wellness
+# 🏆 Why Mom’s Magic Fits Technology for Wellness
 
-NavAura isn't designed around technology for technology's sake.
+Mom’s Magic isn't designed around technology for technology's sake.
 
 Every major technical decision maps to a real user need.
 
-| User Need                             | NavAura Solution                 |
+| User Need                             | Mom’s Magic Solution                 |
 | ------------------------------------- | -------------------------------- |
 | Mother has limited time               | Voice-first interaction          |
 | Hands may be occupied                 | Hands-free assistant             |
@@ -683,7 +670,7 @@ Every major technical decision maps to a real user need.
 
 ---
 
-# 💡 What Makes NavAura Different?
+# 💡 What Makes Mom’s Magic Different?
 
 ### 01 — **One Plate. Two Journeys**
 
@@ -709,7 +696,7 @@ The interface is intentionally calm, low-friction, and non-clinical.
 
 # 🌱 Future Direction
 
-NavAura is designed as a foundation that can evolve into a broader maternal and early-childhood wellness platform.
+Mom’s Magic is designed as a foundation that can evolve into a broader maternal and early-childhood wellness platform.
 
 Potential future directions include:
 
@@ -727,7 +714,7 @@ Potential future directions include:
 
 # ⚠️ Wellness & Safety Disclaimer
 
-NavAura is a **wellness and nutrition companion**, not a medical diagnostic system.
+Mom’s Magic is a **wellness and nutrition companion**, not a medical diagnostic system.
 
 Its insights are intended to support awareness, organization, and informed conversations — not replace qualified medical or pediatric advice.
 
@@ -735,60 +722,11 @@ For medical concerns, allergies, developmental concerns, or emergencies, users s
 
 ---
 
-# 🚀 Run Locally
 
-## 1. Clone
-
-```bash
-git clone https://github.com/ShreyaJ-27/NavAura-AI-powered-maternal-and-infant-nutrition-companion.git
-
-cd NavAura-AI-powered-maternal-and-infant-nutrition-companion
-```
-
-## 2. Install
-
-```bash
-npm install
-```
-
-## 3. Configure Environment
-
-Create `.env.local`:
-
-```env
-# Supabase
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
-
-# Groq
-GROQ_API_KEY=
-GROQ_VISION_MODEL=qwen/qwen3.6-27b
-
-# Vapi
-NEXT_PUBLIC_VAPI_PUBLIC_KEY=
-VAPI_PRIVATE_KEY=
-VAPI_ASSISTANT_ID=
-NEXT_PUBLIC_VAPI_ASSISTANT_ID=
-```
-
-## 4. Start Development Server
-
-```bash
-npm run dev
-```
-
-Open:
-
-```text
-http://localhost:3000
-```
-
----
 
 # ☁️ Deployment
 
-NavAura is deployed on **Vercel**.
+Mom’s Magic is deployed on **Vercel**.
 
 The production architecture consists of:
 
@@ -812,7 +750,7 @@ Vercel / Next.js
 # 🏗️ Project Architecture
 
 ```text
-NavAura
+Mom’s Magic
 │
 ├── app/
 │   ├── dashboard/
@@ -858,7 +796,7 @@ NavAura
 
 ### Project
 
-**NavAura — AI-Powered Maternal & Infant Nutrition Companion**
+**Mom’s Magic — AI-Powered Maternal & Infant Nutrition Companion**
 
 > Built with ❤️ to make technology feel a little more human, a little more calming, and a lot more useful.
 
@@ -872,7 +810,7 @@ See the [LICENSE](LICENSE) file for details.
 
 <p align="center">
 
-## 🌸 **NavAura**
+## 🌸 **Mom’s Magic**
 
 ### **One Plate. Two Journeys.**
 

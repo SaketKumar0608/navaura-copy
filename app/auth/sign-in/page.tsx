@@ -60,7 +60,7 @@ export default function SignInPage() {
         <div className="rounded-[32px] bg-gradient-to-tr from-[#F3DCE1]/80 via-[#E8DDF0]/60 to-[#F2D0C1]/70 p-8 flex flex-col justify-between min-h-[360px] border border-white/90 relative overflow-hidden">
           <div className="relative z-10 space-y-3">
             <div className="h-12 w-12 rounded-full orb-glow shadow-[0_8px_30px_rgba(217,126,139,0.4)] mb-4" />
-            <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#C9969A]">NavAura Companion</span>
+            <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#C9969A]">Mom’s Magic Companion</span>
             <h2 className="text-3xl font-bold text-[#292628] font-serif leading-tight">
               Welcome back to your journey.
             </h2>
@@ -143,7 +143,7 @@ export default function SignInPage() {
           </form>
 
           <div className="text-center text-xs text-[#827779]">
-            New to NavAura?{' '}
+            New to Mom’s Magic?{' '}
             <Link href="/auth/sign-up" className="font-bold text-[#C9969A] hover:underline">
               Begin your journey
             </Link>

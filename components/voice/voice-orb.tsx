@@ -24,13 +24,13 @@ export function VoiceOrb({
       case 'idle':
         return 'Ready when you are';
       case 'connecting':
-        return 'Connecting to NavAura...';
+        return 'Connecting to Mom’s Magic...';
       case 'listening':
         return 'Listening...';
       case 'thinking':
         return 'Thinking...';
       case 'speaking':
-        return 'NavAura is speaking...';
+        return 'Mom’s Magic is speaking...';
       case 'error':
         return 'Something went wrong. Try again.';
       case 'disconnected':

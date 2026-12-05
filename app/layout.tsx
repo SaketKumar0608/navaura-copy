@@ -3,7 +3,7 @@ import './globals.css';
 import { ChildProvider } from '@/components/child-context';
 
 export const metadata: Metadata = {
-  title: 'NavAura | One Plate. Two Journeys.',
+  title: 'Mom’s Magic | One Plate. Two Journeys.',
   description: 'An intelligent, calming nutrition companion for mothers and infants.',
 };
 

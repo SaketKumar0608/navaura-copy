@@ -16,7 +16,30 @@ const STORAGE_KEY = 'navaura_hydration_logs';
 function loadFromStorage(): HydrationLogRecord[] {
   if (typeof window === 'undefined') return [];
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    if (!Array.isArray(stored)) return [];
+
+    const usedIds = new Set<string>();
+    return stored
+      .filter((item): item is Record<string, unknown> => item !== null && typeof item === 'object')
+      .map((item, index) => {
+        let id = typeof item.id === 'string' ? item.id.trim() : '';
+        if (!id || usedIds.has(id)) {
+          do {
+            id = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+              ? crypto.randomUUID()
+              : `hydration-${Date.now()}-${index}-${Math.random().toString(36).slice(2)}`;
+          } while (usedIds.has(id));
+        }
+        usedIds.add(id);
+
+        return {
+          id,
+          amount_ml: Number.isFinite(Number(item.amount_ml)) ? Number(item.amount_ml) : 0,
+          beverage_type: typeof item.beverage_type === 'string' ? item.beverage_type : 'water',
+          logged_at: typeof item.logged_at === 'string' ? item.logged_at : new Date().toISOString(),
+        };
+      });
   } catch {
     return [];
   }

@@ -174,9 +174,12 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error('Food analysis error:', error);
+    const message = error instanceof Error && error.message.includes('GROQ_API_KEY')
+      ? 'Meal scanning is not configured yet. Please contact the app administrator.'
+      : 'Food recognition is unavailable right now. No food was guessed or saved. Please try again shortly.';
     return NextResponse.json(
-      { error: 'NavAura AI scanner is temporarily unavailable. Please try again.' },
-      { status: 500 }
+      { error: message },
+      { status: 503 }
     );
   }
 }

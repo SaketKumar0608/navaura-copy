@@ -1,4 +1,4 @@
--- NavAura: Apply missing tables migration
+-- Mom’s Magic: Apply missing tables migration
 -- Paste this entire block into Supabase Dashboard > SQL Editor > Run
 
 CREATE TABLE IF NOT EXISTS meal_items (

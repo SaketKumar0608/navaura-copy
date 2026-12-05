@@ -193,7 +193,7 @@ export default function WellnessPage() {
           <div className="mt-6 rounded-2xl border border-white bg-[#FCFAF8] p-4 text-[11px] text-[#827779] leading-relaxed">
             <p className="font-bold text-[#4E4445]">Holistic Health Note</p>
             <p className="mt-0.5">
-              NavAura provides non-diagnostic lifestyle wellness tracking. If you experience persistent sadness, severe exhaustion, or medical symptoms, please contact your healthcare provider or postpartum care specialist.
+              Mom’s Magic provides non-diagnostic lifestyle wellness tracking. If you experience persistent sadness, severe exhaustion, or medical symptoms, please contact your healthcare provider or postpartum care specialist.
             </p>
           </div>
         </section>

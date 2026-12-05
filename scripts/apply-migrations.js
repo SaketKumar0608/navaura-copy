@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Apply NavAura database migrations to Supabase
+// Apply Mom’s Magic database migrations to Supabase
 // Usage: node scripts/apply-migrations.js SERVICE_ROLE_KEY
 
 const https = require('https');
@@ -192,7 +192,7 @@ function runQuery(sql) {
 }
 
 async function main() {
-  console.log('Applying NavAura database migrations...');
+  console.log('Applying Mom’s Magic database migrations...');
   const result = await runQuery(SQL);
   console.log('Status:', result.status);
   console.log('Response:', result.body.substring(0, 500));

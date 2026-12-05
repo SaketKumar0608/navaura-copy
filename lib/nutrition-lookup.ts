@@ -50,7 +50,7 @@ export function lookupVerifiedNutrition(foodName: string): NutritionLookupResult
       foodName,
       matchedName: match.name,
       category: match.category,
-      source: match.source || 'USDA FoodData Central / NavAura Verified',
+      source: match.source || 'USDA FoodData Central / Mom’s Magic Verified',
       nutrients: match.nutrients,
     };
   }

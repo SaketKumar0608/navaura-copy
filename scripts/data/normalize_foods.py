@@ -116,70 +116,70 @@ def main() -> None:
             'id': 'navaura-1',
             'name': 'Oatmeal Porridge',
             'category': 'Grains',
-            'source': 'USDA / NavAura Verified',
+            'source': 'USDA / Mom’s Magic Verified',
             'nutrients': {'calories': 150.0, 'protein_g': 5.0, 'fat_g': 2.5, 'carbs_g': 27.0, 'fiber_g': 4.0, 'iron_mg': 2.1, 'calcium_mg': 80.0, 'vitamin_c_mg': 0.0}
         },
         {
             'id': 'navaura-2',
             'name': 'Steamed Banana Puree',
             'category': 'Fruits',
-            'source': 'USDA / NavAura Verified',
+            'source': 'USDA / Mom’s Magic Verified',
             'nutrients': {'calories': 89.0, 'protein_g': 1.1, 'fat_g': 0.3, 'carbs_g': 22.8, 'fiber_g': 2.6, 'iron_mg': 0.3, 'calcium_mg': 5.0, 'vitamin_c_mg': 8.7}
         },
         {
             'id': 'navaura-3',
             'name': 'Mashed Sweet Potato',
             'category': 'Vegetables',
-            'source': 'USDA / NavAura Verified',
+            'source': 'USDA / Mom’s Magic Verified',
             'nutrients': {'calories': 86.0, 'protein_g': 1.6, 'fat_g': 0.1, 'carbs_g': 20.1, 'fiber_g': 3.0, 'iron_mg': 0.6, 'calcium_mg': 30.0, 'vitamin_c_mg': 12.8}
         },
         {
             'id': 'navaura-4',
             'name': 'Avocado Mash',
             'category': 'Fruits',
-            'source': 'USDA / NavAura Verified',
+            'source': 'USDA / Mom’s Magic Verified',
             'nutrients': {'calories': 160.0, 'protein_g': 2.0, 'fat_g': 14.7, 'carbs_g': 8.5, 'fiber_g': 6.7, 'iron_mg': 0.6, 'calcium_mg': 12.0, 'vitamin_c_mg': 10.0}
         },
         {
             'id': 'navaura-5',
             'name': 'Steamed Carrot Sticks',
             'category': 'Vegetables',
-            'source': 'USDA / NavAura Verified',
+            'source': 'USDA / Mom’s Magic Verified',
             'nutrients': {'calories': 35.0, 'protein_g': 0.8, 'fat_g': 0.2, 'carbs_g': 8.2, 'fiber_g': 2.5, 'iron_mg': 0.3, 'calcium_mg': 33.0, 'vitamin_c_mg': 3.6}
         },
         {
             'id': 'navaura-6',
             'name': 'Soft Scrambled Egg',
             'category': 'Protein Foods',
-            'source': 'USDA / NavAura Verified',
+            'source': 'USDA / Mom’s Magic Verified',
             'nutrients': {'calories': 148.0, 'protein_g': 12.6, 'fat_g': 10.0, 'carbs_g': 0.8, 'fiber_g': 0.0, 'iron_mg': 1.8, 'calcium_mg': 56.0, 'vitamin_c_mg': 0.0}
         },
         {
             'id': 'navaura-7',
             'name': 'Red Lentil Dal Puree',
             'category': 'Protein Foods',
-            'source': 'USDA / NavAura Verified',
+            'source': 'USDA / Mom’s Magic Verified',
             'nutrients': {'calories': 116.0, 'protein_g': 9.0, 'fat_g': 0.4, 'carbs_g': 20.0, 'fiber_g': 3.9, 'iron_mg': 3.3, 'calcium_mg': 19.0, 'vitamin_c_mg': 1.5}
         },
         {
             'id': 'navaura-8',
             'name': 'Greek Yogurt',
             'category': 'Dairy & Alternatives',
-            'source': 'USDA / NavAura Verified',
+            'source': 'USDA / Mom’s Magic Verified',
             'nutrients': {'calories': 97.0, 'protein_g': 9.0, 'fat_g': 5.0, 'carbs_g': 3.9, 'fiber_g': 0.0, 'iron_mg': 0.1, 'calcium_mg': 100.0, 'vitamin_c_mg': 0.0}
         },
         {
             'id': 'navaura-9',
             'name': 'Idli (Steamed Rice & Lentil Cake)',
             'category': 'Grains',
-            'source': 'USDA / NavAura Verified',
+            'source': 'USDA / Mom’s Magic Verified',
             'nutrients': {'calories': 130.0, 'protein_g': 4.5, 'fat_g': 0.5, 'carbs_g': 27.0, 'fiber_g': 1.8, 'iron_mg': 1.2, 'calcium_mg': 18.0, 'vitamin_c_mg': 0.0}
         },
         {
             'id': 'navaura-10',
             'name': 'Spinach & Apple Puree',
             'category': 'Vegetables',
-            'source': 'USDA / NavAura Verified',
+            'source': 'USDA / Mom’s Magic Verified',
             'nutrients': {'calories': 52.0, 'protein_g': 1.2, 'fat_g': 0.3, 'carbs_g': 12.5, 'fiber_g': 2.8, 'iron_mg': 1.5, 'calcium_mg': 45.0, 'vitamin_c_mg': 14.0}
         }
     ]

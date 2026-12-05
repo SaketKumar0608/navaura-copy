@@ -171,8 +171,12 @@ export async function POST(request: Request) {
       messages = [],
       motherContext,
       childrenContext = [],
+      model: requestedModel,
+      stream = false,
     } = body as {
       messages?: unknown[];
+      model?: string;
+      stream?: boolean;
       motherContext?: {
         name?: string;
         postpartumDay?: number;
@@ -191,29 +195,30 @@ export async function POST(request: Request) {
     }
 
     const motherName = motherContext?.name || 'Mama';
-    const postpartumDay = motherContext?.postpartumDay ?? 42;
-    const postpartumStage = motherContext?.postpartumStage || 'Postpartum recovery';
-    const feedingMethod = motherContext?.feedingMethod || 'mixed';
-    const dietary = motherContext?.dietaryRestrictions || 'None';
-    const motherComplications = motherContext?.complications || 'Mild Anaemia';
-    const todayWater = motherContext?.todayWaterMl ?? 1250;
+    const postpartumDay = motherContext?.postpartumDay;
+    const postpartumStage = motherContext?.postpartumStage;
+    const feedingMethod = motherContext?.feedingMethod;
+    const dietary = motherContext?.dietaryRestrictions;
+    const motherComplications = motherContext?.complications;
 
     const childrenSummary = childrenContext.length > 0
       ? childrenContext.map((c, i) => {
           return `- Child ${i + 1}: ${c.name}, ${c.ageFormatted || ''} (${c.ageMonths ?? 0}m), Stage: ${c.developmentalStage || 'Standard'}, Feeding: ${c.feedingMethod || 'solids'}${c.complications && c.complications !== 'None' ? `, Medical note: ${c.complications}` : ''}`;
         }).join('\n')
-      : '- Demo Children: Ava (8 months, solids exploration), Mira (2 months, exclusive breastfeeding, mild reflux)';
+      : '- No child profiles were provided.';
 
-    const systemPrompt = `You are NavAura Voice AI, a calm, warm, human, supportive, and concise maternal & infant nutrition companion powered by Groq.
+    const systemPrompt = `You are Mom’s Magic Voice AI, a calm, warm, human, supportive, and concise maternal & infant nutrition companion powered by Groq.
 You are speaking directly with ${motherName} via real-time voice.
+You are an educational and communication assistant, not a medical professional. Never diagnose, prescribe, or recommend medication doses. For potentially serious symptoms, recommend immediate professional assessment or emergency services.
+Never invent meals, feedings, hydration totals, profiles, or timestamps. For activity questions, use available data tools. If a tool is absent or fails, say you cannot verify the record instead of guessing. Answer the latest user question directly; use prior turns only for context.
 
-MOTHER PROFILE:
+MOTHER PROFILE (context supplied by the signed-in app; it may be incomplete):
 - Name: ${motherName}
-- Postpartum Stage: Day ${postpartumDay} (${postpartumStage})
-- Feeding Method: ${feedingMethod}
-- Dietary Notes: ${dietary}
-- Medical Complications: ${motherComplications}
-- Today's Water: ${(todayWater / 1000).toFixed(1)} L / 2.5 L goal
+- Postpartum Stage: ${postpartumDay == null ? 'not provided' : `Day ${postpartumDay}`} (${postpartumStage || 'not provided'})
+- Feeding Method: ${feedingMethod || 'not provided'}
+- Dietary Notes: ${dietary || 'not provided'}
+- Medical Complications: ${motherComplications || 'not provided'}
+- Do not claim a hydration total or other logged activity unless a data tool returns it.
 
 REGISTERED CHILDREN:
 ${childrenSummary}
@@ -224,7 +229,7 @@ CRITICAL MULTI-CHILD & CONVERSATION RULES:
    - Never confuse Ava's records with Mira's records.
    - When a specific child is named (e.g. "Ava"), operate strictly on that child.
 2. Tool Usage:
-   - Use functions (tools) to retrieve real database data (get_feeding_history, get_todays_feeding_summary, get_hydration, get_recent_meals) or write data (log_feeding, log_hydration).
+   - Use functions (tools) to retrieve real user data for logged activity. Never infer logs from the profile, prompt, or memory.
    - Use 'navigate_to_section' when the user asks to see or open a screen (e.g. "Show me baby journey", "Take me to meal scanner", "Open hydration").
 3. Voice-Friendly Tone:
    - Speak naturally and warmly. Keep responses concise (1 to 3 short sentences) because this is a spoken conversation.
@@ -235,10 +240,20 @@ CRITICAL MULTI-CHILD & CONVERSATION RULES:
    - Never diagnose, prescribe medications, or replace a healthcare provider. For concerning symptoms, kindly advise consulting a pediatrician or obstetrician.`;
 
     const MODELS = [
-      'llama-3.3-70b-versatile',
-      'qwen/qwen3.6-27b',
-      'llama-3.1-8b-instant',
-    ];
+      requestedModel || process.env.GROQ_VOICE_MODEL || 'openai/gpt-oss-120b',
+      'qwen/qwen3.8-27b',
+      'openai/gpt-oss-20b',
+    ].filter((model, index, models) => models.indexOf(model) === index);
+
+    const normalizedMessages = messages.filter((message): message is Record<string, unknown> => {
+      if (!message || typeof message !== 'object') return false;
+      const item = message as Record<string, unknown>;
+      return ['user', 'assistant', 'tool', 'function'].includes(String(item.role))
+        && (typeof item.content === 'string' || Array.isArray(item.content) || item.tool_calls !== undefined || item.tool_call_id !== undefined);
+    });
+    if (!normalizedMessages.some((message) => message.role === 'user')) {
+      return NextResponse.json({ error: 'No user message was received. Please try speaking again.' }, { status: 400 });
+    }
 
     for (const model of MODELS) {
       try {
@@ -252,13 +267,15 @@ CRITICAL MULTI-CHILD & CONVERSATION RULES:
             model,
             messages: [
               { role: 'system', content: systemPrompt },
-              ...messages,
+              ...normalizedMessages,
             ],
-            tools: VOICE_TOOLS_SCHEMA,
-            tool_choice: 'auto',
+            tools: Array.isArray(body.tools) ? body.tools : VOICE_TOOLS_SCHEMA,
+            tool_choice: body.tool_choice || 'auto',
             temperature: 0.5,
-            max_tokens: 300,
+            max_tokens: 500,
+            stream: stream === true,
           }),
+          signal: AbortSignal.timeout(20_000),
         });
 
         if (!response.ok) {
@@ -266,32 +283,42 @@ CRITICAL MULTI-CHILD & CONVERSATION RULES:
             await new Promise((r) => setTimeout(r, 600));
             continue;
           }
-          const errText = await response.text();
-          throw new Error(`Groq HTTP ${response.status}: ${errText}`);
+          console.warn(`Voice model ${model} returned HTTP ${response.status}`);
+          continue;
+        }
+
+        if (stream === true) {
+          return new Response(response.body, {
+            status: response.status,
+            headers: {
+              'Content-Type': 'text/event-stream; charset=utf-8',
+              'Cache-Control': 'no-cache, no-transform',
+              Connection: 'keep-alive',
+            },
+          });
         }
 
         const data = await response.json();
         const choice = data?.choices?.[0];
 
-        if (!choice) throw new Error('No choice returned from Groq');
+        if (!choice?.message) {
+          console.warn(`Voice model ${model} returned an empty completion`);
+          continue;
+        }
 
         return NextResponse.json({
-          message: choice.message,
-          finish_reason: choice.finish_reason,
+          id: data.id || crypto.randomUUID(),
+          object: 'chat.completion',
+          created: data.created || Math.floor(Date.now() / 1000),
+          model: data.model || model,
+          choices: [{ index: 0, message: choice.message, finish_reason: choice.finish_reason || 'stop' }],
         });
       } catch (err) {
-        console.warn(`Model ${model} attempt error:`, err);
-        await new Promise((r) => setTimeout(r, 400));
+        console.warn(`Voice model ${model} request failed:`, err instanceof Error ? err.name : 'unknown error');
       }
     }
 
-    return NextResponse.json({
-      message: {
-        role: 'assistant',
-        content: `I'm here with you, ${motherName}. How can I assist you and your little ones today?`,
-      },
-      finish_reason: 'stop',
-    });
+    return NextResponse.json({ error: 'Mom’s Magic could not reach the voice response service. Please try again.' }, { status: 503 });
   } catch (err) {
     console.error('Voice chat error:', err);
     return NextResponse.json({ error: 'Failed to process voice conversation' }, { status: 500 });

@@ -196,8 +196,8 @@ export default function ScannerPage() {
     setError('');
 
     const primaryItem = analysisData.detectedItems?.[0];
-    const newMeal = {
-      id: crypto.randomUUID(),
+    const babyId = targetRecipient !== 'everyone' && targetRecipient !== 'mother' ? targetRecipient : null;
+    const mealToSave = {
       food_name: correctedFoodName || primaryItem?.name || 'Scanned Meal',
       analysis: analysisData.analysis,
       texture: primaryItem?.safety?.textureAdjustments?.[0] ? 'modified' : 'soft',
@@ -205,35 +205,39 @@ export default function ScannerPage() {
       allergenStatus: primaryItem?.safety?.allergenWarnings?.length ? 'known' : 'default',
       items: analysisData.detectedItems,
       safetyNotes: primaryItem?.safety || {},
-      created_at: new Date().toISOString(),
+      babyId,
     };
 
-    // Save to localStorage
     try {
-      const existing = JSON.parse(localStorage.getItem('navaura_saved_meals') || '[]');
-      localStorage.setItem('navaura_saved_meals', JSON.stringify([newMeal, ...existing]));
-    } catch (e) {
-      console.warn(e);
-    }
-
-    try {
-      await fetch('/api/meals', {
+      const response = await fetch('/api/meals', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          foodName: newMeal.food_name,
-          analysis: newMeal.analysis,
-          texture: newMeal.texture,
-          preparation: newMeal.preparation,
-          allergenStatus: newMeal.allergenStatus,
-          items: newMeal.items,
-          safetyNotes: newMeal.safetyNotes,
+          foodName: mealToSave.food_name,
+          babyId: mealToSave.babyId,
+          analysis: mealToSave.analysis,
+          texture: mealToSave.texture,
+          preparation: mealToSave.preparation,
+          allergenStatus: mealToSave.allergenStatus,
+          items: mealToSave.items,
+          safetyNotes: mealToSave.safetyNotes,
         }),
       });
-    } catch {}
+      const result = await response.json();
+      if (!response.ok || !result.success || !result.data?.id) {
+        throw new Error(result.error || 'The meal could not be saved. Please try again.');
+      }
 
-    setSaveSuccess(true);
-    setIsSaving(false);
+      const savedMeal = { ...result.data, items: mealToSave.items };
+      const existing = JSON.parse(localStorage.getItem('navaura_saved_meals') || '[]');
+      localStorage.setItem('navaura_saved_meals', JSON.stringify([savedMeal, ...existing]));
+      setSaveSuccess(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The meal could not be saved. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
+
   }
 
   const primaryFood = analysisData?.detectedItems?.[0];
@@ -345,7 +349,7 @@ export default function ScannerPage() {
                   {selectedImage ? 'Ready to analyze plate' : 'Select a photo to begin'}
                 </h4>
                 <p className="mt-2 text-xs text-[#4E4445] leading-relaxed">
-                  NavAura identifies food components, queries USDA verified nutrition benchmarks, and applies age-specific pediatric safety rules.
+                  Mom’s Magic identifies food components, queries USDA verified nutrition benchmarks, and applies age-specific pediatric safety rules.
                 </p>
               </div>
 
@@ -403,7 +407,14 @@ export default function ScannerPage() {
                       AI confidence is {(primaryFood.confidence * 100).toFixed(0)}%. You can select or edit the identified food:
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      {[primaryFood.name, 'Idli', 'Dosa', 'Steamed Rice', 'Lentil Dal', 'Sweet Potato Mash'].map((opt) => (
+                      {Array.from(new Set([
+  primaryFood.name,
+  'Idli',
+  'Dosa',
+  'Steamed Rice',
+  'Lentil Dal',
+  'Sweet Potato Mash'
+])).map((opt) => (
                         <button
                           key={opt}
                           type="button"
@@ -556,7 +567,7 @@ export default function ScannerPage() {
             <div className="rounded-[32px] glass-card p-7 border border-white/95 bg-white/80 shadow-sm">
               <h4 className="text-base font-bold text-[#292628] font-serif mb-4 flex items-center gap-2">
                 <Info className="h-4 w-4 text-[#C9969A]" />
-                How NavAura Evaluated This Meal
+                How Mom’s Magic Evaluated This Meal
               </h4>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {analysisData.explainableSteps?.map((item) => (

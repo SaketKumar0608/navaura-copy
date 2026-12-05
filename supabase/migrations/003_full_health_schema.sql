@@ -1,4 +1,4 @@
--- Additional health tracking tables for NavAura
+-- Additional health tracking tables for Mom’s Magic
 
 -- 1. Meal Items (detailed items detected per meal)
 CREATE TABLE IF NOT EXISTS meal_items (

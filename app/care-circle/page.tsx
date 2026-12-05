@@ -61,7 +61,23 @@ export default function CareCirclePage() {
     setLoading(false);
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    fetch('/api/care-circle')
+      .then(async (response) => ({ response, result: await response.json() }))
+      .then(({ response, result }) => {
+        if (!active) return;
+        if (response.ok) {
+          const nextData = result as CircleData;
+          setData(nextData);
+          setDrafts(Object.fromEntries(nextData.owned.map((member) => [member.id, flagsFor(member)])));
+          setError('');
+        } else setError(result.error || 'Could not load your Care Circle.');
+        setLoading(false);
+      })
+      .catch(() => { if (active) { setError('Could not load your Care Circle.'); setLoading(false); } });
+    return () => { active = false; };
+  }, []);
 
   async function invite(event: React.FormEvent) {
     event.preventDefault();
@@ -148,7 +164,7 @@ export default function CareCirclePage() {
 
         <div className="grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
           <section className="rounded-[30px] border border-white/90 bg-white/75 p-5 shadow-sm md:p-6">
-            <div className="mb-5 flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#F3DCE1] text-[#C9969A]"><UserPlus className="h-5 w-5" /></div><div><h3 className="font-serif text-lg font-bold text-[#292628]">Add a trusted contact</h3><p className="text-xs text-[#827779]">They need a NavAura account with this email.</p></div></div>
+            <div className="mb-5 flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#F3DCE1] text-[#C9969A]"><UserPlus className="h-5 w-5" /></div><div><h3 className="font-serif text-lg font-bold text-[#292628]">Add a trusted contact</h3><p className="text-xs text-[#827779]">They need a Mom’s Magic account with this email.</p></div></div>
             <form onSubmit={invite} className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-xs font-semibold text-[#4E4445]">Contact name<input required minLength={2} maxLength={80} value={form.contactName} onChange={(e) => setForm({ ...form, contactName: e.target.value })} placeholder="Dr. Asha Rao" className="mt-1.5 w-full rounded-xl border border-[#EAE3E4] bg-white px-3.5 py-3 text-sm outline-none focus:border-[#C9969A]" /></label>
@@ -181,7 +197,7 @@ export default function CareCirclePage() {
             </div>
           </section>
         </div>
-        <p className="flex items-start gap-2 px-2 text-[11px] leading-relaxed text-[#827779]"><LockKeyhole className="mt-0.5 h-3.5 w-3.5 shrink-0" />NavAura is a support tool. Shared information is for discussion with your care team and does not replace professional medical care.</p>
+        <p className="flex items-start gap-2 px-2 text-[11px] leading-relaxed text-[#827779]"><LockKeyhole className="mt-0.5 h-3.5 w-3.5 shrink-0" />Mom’s Magic is a support tool. Shared information is for discussion with your care team and does not replace professional medical care.</p>
       </div>
     </AppShell>
   );

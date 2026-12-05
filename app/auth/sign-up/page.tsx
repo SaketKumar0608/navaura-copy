@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Sparkles, ArrowRight, ShieldCheck } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { initializeDemoData } from '@/lib/demo';
 
 export default function SignUpPage() {
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [motherName, setMotherName] = useState('');
@@ -14,20 +16,20 @@ export default function SignUpPage() {
   const [loading, setLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
   const [careContact, setCareContact] = useState(false);
-  const [nextPath, setNextPath] = useState('');
 
   useEffect(() => {
     const requestedNext = new URLSearchParams(window.location.search).get('next') || '';
     if (!requestedNext.startsWith('/care-circle/accept?')) return;
-    setNextPath(requestedNext);
-    setCareContact(true);
     const token = new URLSearchParams(requestedNext.split('?')[1] || '').get('token');
     if (!token) return;
     fetch(`/api/care-circle/accept?token=${encodeURIComponent(token)}`)
       .then((res) => res.json())
       .then((result) => {
         const invitedEmail = result?.invitation?.contact_email;
-        if (typeof invitedEmail === 'string') setEmail(invitedEmail);
+        if (typeof invitedEmail === 'string') {
+          setEmail(invitedEmail);
+          setCareContact(true);
+        }
       })
       .catch(() => undefined);
   }, []);
@@ -51,7 +53,8 @@ export default function SignUpPage() {
 
       const supabase = createClient();
       await supabase.auth.signInWithPassword({ email, password });
-      window.location.href = careContact && nextPath ? nextPath : '/onboarding';
+      const requestedNext = new URLSearchParams(window.location.search).get('next') || '';
+      router.push(careContact && requestedNext.startsWith('/care-circle/accept?') ? requestedNext : '/onboarding');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create account.');
     } finally {

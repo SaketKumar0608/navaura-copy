@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 const authRoutes = ['/auth/sign-in', '/auth/sign-up'];
 const protectedRoutes = [
   '/dashboard',
+  '/sos',
   '/onboarding',
   '/scanner',
   '/mother',
@@ -22,6 +23,10 @@ export async function proxy(request: NextRequest) {
   const response = NextResponse.next({ request: { headers: request.headers } });
   const url = request.nextUrl.clone();
   const pathname = url.pathname;
+  // The SOS calling surface is server-rendered and deliberately skips session
+  // validation so its native tel:112 link can render when auth/backend is down.
+  // Sensitive data APIs on this page still enforce authentication themselves.
+  if (pathname === '/sos' || pathname.startsWith('/sos/')) return response;
   const isAuthRoute = authRoutes.includes(pathname);
   const isProtectedRoute = protectedRoutes.some((route) => pathname === route || pathname.startsWith(`${route}/`))
     || pathname === '/care-circle'

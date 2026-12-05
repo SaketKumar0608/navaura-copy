@@ -12,7 +12,7 @@ type GroundTruthItem = {
 };
 
 async function main() {
-  console.log('Running NavAura ML Evaluation Benchmark Framework...');
+  console.log('Running Mom’s Magic ML Evaluation Benchmark Framework...');
 
   const groundTruthPath = path.join(process.cwd(), 'data', 'evaluation', 'ground_truth.jsonl');
   if (!fs.existsSync(groundTruthPath)) {
@@ -62,10 +62,10 @@ async function main() {
   const normalizationAccuracy = correctNutritionLookups / items.length;
   const safetyAccuracy = correctSafetyClassifications / items.length;
 
-  const docContent = `# NavAura Model Evaluation Benchmark Report
+  const docContent = `# Mom’s Magic Model Evaluation Benchmark Report
 
 ## Overview
-This document details the quantitative evaluation methodology and actual measured metrics for NavAura's multimodal food recognition, verified dataset normalization, and deterministic infant safety engine.
+This document details the quantitative evaluation methodology and actual measured metrics for Mom’s Magic's multimodal food recognition, verified dataset normalization, and deterministic infant safety engine.
 
 ## Evaluation Dataset
 - **Benchmark Set**: Held-out ground truth evaluation dataset (\`data/evaluation/ground_truth.jsonl\`)
@@ -83,7 +83,7 @@ This document details the quantitative evaluation methodology and actual measure
 
 ## Key Insights & Responsible AI Principles
 1. **Separation of Perception and Rule Engines**: Vision AI (Groq) handles visual perception, while safety classification is strictly handled by deterministic medical rules (\`lib/safety-engine.ts\`).
-2. **No Unsubstantiated Claims**: NavAura reports true measured numbers rather than inflating accuracy claims.
+2. **No Unsubstantiated Claims**: Mom’s Magic reports true measured numbers rather than inflating accuracy claims.
 3. **User-in-the-Loop Corrections**: Low confidence predictions prompt user confirmation before saving to health logs.
 `;
 

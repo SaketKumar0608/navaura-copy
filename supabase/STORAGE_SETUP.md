@@ -1,6 +1,6 @@
 # Supabase Storage Configuration
 
-This file documents the setup required for Supabase Storage to support NavAura's meal image uploads.
+This file documents the setup required for Supabase Storage to support Mom’s Magic's meal image uploads.
 
 ## Storage Bucket Setup
 

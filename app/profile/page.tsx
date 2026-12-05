@@ -37,6 +37,8 @@ export default function ProfilePage() {
   const [newChildBirthDate, setNewChildBirthDate] = useState('2026-02-01');
   const [newChildWeight, setNewChildWeight] = useState('7.0');
   const [newChildComplications, setNewChildComplications] = useState('');
+  const [newChildAllergies, setNewChildAllergies] = useState('');
+  const [newChildMedications, setNewChildMedications] = useState('');
 
   async function handleSaveMother(e: React.FormEvent) {
     e.preventDefault();
@@ -71,9 +73,13 @@ export default function ProfilePage() {
         birthDate: newChildBirthDate,
         weightKg: Number(newChildWeight) || 7.0,
         complications: newChildComplications.trim() || 'None',
+        allergies: newChildAllergies.split(',').map((item) => item.trim()).filter(Boolean),
+        medications: newChildMedications.trim(),
       });
       setNewChildName('');
       setNewChildComplications('');
+      setNewChildAllergies('');
+      setNewChildMedications('');
       setIsAddingChild(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add child.');
@@ -235,6 +241,14 @@ export default function ProfilePage() {
                   />
                 </div>
                 <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#4E4445] mb-1">Known Allergies</label>
+                  <input type="text" value={newChildAllergies} onChange={(e) => setNewChildAllergies(e.target.value)} placeholder="Separate with commas" className="w-full rounded-2xl border border-white bg-white px-3.5 py-2 text-xs text-[#292628] shadow-xs" />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#4E4445] mb-1">Current Medications</label>
+                  <input type="text" value={newChildMedications} onChange={(e) => setNewChildMedications(e.target.value)} placeholder="Name and dose, if known" className="w-full rounded-2xl border border-white bg-white px-3.5 py-2 text-xs text-[#292628] shadow-xs" />
+                </div>
+                <div>
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-[#4E4445] mb-1">Date of Birth</label>
                   <input
                     type="date"
@@ -349,7 +363,7 @@ export default function ProfilePage() {
                     </div>
 
                     <div className="sm:col-span-3">
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-[#4E4445] mb-1">Medical Complications / Allergies</label>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-[#4E4445] mb-1">Medical Complications / History</label>
                       <input
                         type="text"
                         value={child.complications || ''}
@@ -357,6 +371,14 @@ export default function ProfilePage() {
                         placeholder="e.g. GERD, Lactose sensitivity, CMPA, Premature..."
                         className="w-full rounded-2xl border border-white bg-white/90 px-3.5 py-2 text-xs text-[#292628] focus:bg-white focus:outline-none shadow-xs transition"
                       />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-[#4E4445] mb-1">Known Allergies (comma separated)</label>
+                      <input type="text" value={(child.allergies || []).join(', ')} onChange={(e) => updateChild(child.id, { allergies: e.target.value.split(',').map((item) => item.trim()).filter(Boolean) })} placeholder="e.g. peanuts, penicillin" className="w-full rounded-2xl border border-white bg-white/90 px-3.5 py-2 text-xs text-[#292628] focus:bg-white focus:outline-none shadow-xs transition" />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-[#4E4445] mb-1">Current Medications</label>
+                      <input type="text" value={child.medications || ''} onChange={(e) => updateChild(child.id, { medications: e.target.value })} placeholder="Medication name and dose, if known" className="w-full rounded-2xl border border-white bg-white/90 px-3.5 py-2 text-xs text-[#292628] focus:bg-white focus:outline-none shadow-xs transition" />
                     </div>
                   </div>
                 </div>

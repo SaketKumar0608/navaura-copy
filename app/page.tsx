@@ -22,7 +22,7 @@ export default function LandingPage() {
         <Link href="/" className="flex items-center gap-3 group">
           <div className="h-10 w-10 rounded-full orb-glow group-hover:scale-105 transition duration-300 shadow-[0_6px_25px_rgba(217,126,139,0.35)]" />
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#292628] font-serif">NavAura</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-[#292628] font-serif">Mom’s Magic</h1>
             <p className="text-[10px] font-semibold uppercase tracking-[0.25em] text-[#827779]">One Plate • Two Journeys</p>
           </div>
         </Link>
@@ -116,7 +116,7 @@ export default function LandingPage() {
             <JourneyOrb3D className="h-[340px] w-full" />
 
             <div className="mt-4 text-center max-w-sm">
-              <p className="text-sm font-bold text-[#292628] font-serif">The NavAura Interconnected Realm</p>
+              <p className="text-sm font-bold text-[#292628] font-serif">The Mom’s Magic Interconnected Realm</p>
               <p className="mt-1 text-xs text-[#827779]">
                 Maternal replenishment (rose-gold) and infant developmental growth (champagne) rotating in harmonious sync.
               </p>
@@ -212,7 +212,7 @@ export default function LandingPage() {
                 </h2>
 
                 <p className="text-sm md:text-base text-[#4E4445] leading-relaxed max-w-xl">
-                  Ask NavAura about your day, your baby&apos;s feeding journey, hydration, meals, or wellness — without reaching for the keyboard. Dedicated, user-initiated, and built with multi-child intelligence.
+                  Ask Mom’s Magic about your day, your baby&apos;s feeding journey, hydration, meals, or wellness — without reaching for the keyboard. Dedicated, user-initiated, and built with multi-child intelligence.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -221,7 +221,7 @@ export default function LandingPage() {
                     className="inline-flex items-center gap-2.5 rounded-full bg-[#292628] px-6 py-3 text-sm font-semibold text-white shadow-md transition hover:bg-[#4E4445] active:scale-95"
                   >
                     <Mic className="h-4 w-4 text-[#EBC5D7]" />
-                    Talk to NavAura
+                    Talk to Mom’s Magic
                   </Link>
                   <Link
                     href="/auth/sign-in"
@@ -238,7 +238,7 @@ export default function LandingPage() {
                   <div className="w-16 h-16 rounded-full bg-white/90 shadow-md flex items-center justify-center text-[#C9969A] mb-2 animate-pulse">
                     <Mic className="w-8 h-8" />
                   </div>
-                  <p className="text-xs font-bold text-[#292628]">NavAura Voice</p>
+                  <p className="text-xs font-bold text-[#292628]">Mom’s Magic Voice</p>
                   <p className="text-[10px] text-[#827779]">Emma Voice · Groq Llama 3.3</p>
                 </div>
               </div>
@@ -259,7 +259,7 @@ export default function LandingPage() {
               AI perceives your plate. Verified clinical guidelines decide safety.
             </h2>
             <p className="text-sm text-[#4E4445] leading-relaxed">
-              NavAura couples high-speed Groq Vision perception with strict USDA nutritional datasets and deterministic WHO/UNICEF infant feeding logic. No hallucinations or unverified medical advice.
+              Mom’s Magic couples high-speed Groq Vision perception with strict USDA nutritional datasets and deterministic WHO/UNICEF infant feeding logic. No hallucinations or unverified medical advice.
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3 text-xs text-[#827779]">
               <div className="border-l-2 border-[#D9A7AE] pl-3">
@@ -285,8 +285,8 @@ export default function LandingPage() {
 
       {/* Footer */}
       <footer className="mt-16 border-t border-white/60 py-8 px-6 text-center text-xs text-[#827779]">
-        <p>NavAura provides non-diagnostic lifestyle wellness tracking. Always consult your pediatrician or healthcare provider for clinical medical decisions.</p>
-        <p className="mt-2 text-[#827779]/70">© 2026 NavAura Companion. All rights reserved.</p>
+        <p>Mom’s Magic provides non-diagnostic lifestyle wellness tracking. Always consult your pediatrician or healthcare provider for clinical medical decisions.</p>
+        <p className="mt-2 text-[#827779]/70">© 2026 Mom’s Magic Companion. All rights reserved.</p>
       </footer>
     </div>
   );
