@@ -16,6 +16,7 @@ import { VoiceTranscript, TranscriptMessage } from './voice-transcript';
 import { useChildren } from '@/components/child-context';
 import { calculateBabyAge, calculatePostpartumAge } from '@/lib/age';
 import { VoiceSessionLifecycle, type VoiceSessionEndReason } from '@/lib/voice-session';
+import { startPublishedVapiAssistant } from '@/lib/vapi-start';
 
 // Suggested quick prompts for the voice companion
 const VOICE_SUGGESTIONS = [
@@ -29,7 +30,7 @@ const VOICE_SUGGESTIONS = [
 
 interface VapiClientInstance {
   on: (event: string, callback: (...args: unknown[]) => void) => void;
-  start: (assistantIdOrConfig: string | Record<string, unknown>, overrides?: Record<string, unknown>) => Promise<unknown | null>;
+  start: (assistantId: string) => Promise<unknown | null>;
   stop: () => Promise<void>;
   setMuted: (muted: boolean) => void;
   isMuted: () => boolean;
@@ -55,21 +56,6 @@ interface VapiMessage {
   toolCalls?: VapiToolCall[];
   toolCallList?: VapiToolCall[];
 }
-
-const CLIENT_VOICE_TOOLS = [
-  { type: 'function', function: { name: 'getChildFoodLogs', description: 'Retrieve this child’s recorded feeds, scanned meals, and food introductions for a date. Use a child ID returned by get_children; never infer missing records.', parameters: { type: 'object', properties: { childId: { type: 'string' }, date: { type: 'string', description: 'Local calendar date in YYYY-MM-DD format; omit for today.' } }, required: ['childId'] } } },
-  { type: 'function', function: { name: 'getHydrationLogs', description: 'Retrieve the signed-in mother’s hydration entries for a date. Omit date for today.', parameters: { type: 'object', properties: { date: { type: 'string', description: 'Local calendar date in YYYY-MM-DD format.' } } } } },
-  { type: 'function', function: { name: 'getChildDailySummary', description: 'Summarize this child’s recorded feeding, food, and scanned meal activity for a date. Use a child ID returned by get_children.', parameters: { type: 'object', properties: { childId: { type: 'string' }, date: { type: 'string', description: 'Local calendar date in YYYY-MM-DD format; omit for today.' } }, required: ['childId'] } } },
-  { type: 'function', function: { name: 'getLastFeeding', description: 'Retrieve the most recent recorded feeding for a child. Use a child ID returned by get_children.', parameters: { type: 'object', properties: { childId: { type: 'string' } }, required: ['childId'] } } },
-  { type: 'function', function: { name: 'get_children', description: 'List the signed-in user’s registered children.', parameters: { type: 'object', properties: {} } } },
-  { type: 'function', function: { name: 'get_todays_feeding_summary', description: 'Retrieve today’s feeding records for one registered child. Always provide the child name when multiple children are registered.', parameters: { type: 'object', properties: { child_name: { type: 'string' } }, required: ['child_name'] } } },
-  { type: 'function', function: { name: 'get_feeding_history', description: 'Retrieve recent feeding records for one registered child. Always provide the child name when multiple children are registered.', parameters: { type: 'object', properties: { child_name: { type: 'string' }, limit: { type: 'number' } }, required: ['child_name'] } } },
-  { type: 'function', function: { name: 'get_hydration', description: 'Retrieve the signed-in mother’s hydration entries for today.', parameters: { type: 'object', properties: {} } } },
-  { type: 'function', function: { name: 'get_recent_meals', description: 'Retrieve the signed-in mother’s saved meal records.', parameters: { type: 'object', properties: {} } } },
-  { type: 'function', function: { name: 'log_feeding', description: 'Log a feeding for one registered child after the user clearly requests it.', parameters: { type: 'object', properties: { child_name: { type: 'string' }, feeding_type: { type: 'string', enum: ['breastfeeding', 'expressed', 'formula', 'solids'] }, amount_ml: { type: 'number' }, duration_minutes: { type: 'number' }, food_name: { type: 'string' }, notes: { type: 'string' } }, required: ['child_name', 'feeding_type'] } } },
-  { type: 'function', function: { name: 'log_hydration', description: 'Log a hydration entry after the user clearly requests it.', parameters: { type: 'object', properties: { amount_ml: { type: 'number' }, beverage_type: { type: 'string' } }, required: ['amount_ml'] } } },
-  { type: 'function', function: { name: 'navigate_to_section', description: 'Open a screen when the user asks to navigate.', parameters: { type: 'object', properties: { section: { type: 'string', enum: ['dashboard', 'scanner', 'journey', 'feeding', 'wellness', 'hydration', 'nutrition', 'history', 'profile', 'settings'] }, target_child: { type: 'string' } }, required: ['section'] } } },
-];
 
 interface ToolExecutionResult {
   success: boolean;
@@ -241,15 +227,17 @@ export function VoiceClient() {
       if (attemptId !== startAttemptRef.current) return;
       const vapiConfig = configRes.ok ? await configRes.json() : { publicKey: '', assistantId: '', configured: false };
 
+      const publicKey = vapiConfig.publicKey || process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY || '';
+      const assistantId = typeof vapiConfig.assistantId === 'string' ? vapiConfig.assistantId.trim() : '';
+      if (!publicKey.trim()) throw new Error('Voice service is not configured.');
+      if (!assistantId) throw new Error('Vapi assistant ID is not configured.');
+
       // Dynamically import @vapi-ai/web (lazy bundle loading).
       const { default: Vapi } = await import('@vapi-ai/web');
       if (attemptId !== startAttemptRef.current) return;
 
-      const publicKey = vapiConfig.publicKey || process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY || '';
-      const assistantId = vapiConfig.assistantId || '';
-
       // If keys are provided, connect to live Vapi Web SDK
-      if (publicKey && publicKey.trim() !== '') {
+      {
         const vapiInstance = new Vapi(publicKey) as unknown as VapiClientInstance;
         vapiRef.current = vapiInstance;
 
@@ -405,48 +393,11 @@ export function VoiceClient() {
           });
         });
 
-        const transcriber = {
-          provider: 'deepgram',
-          model: 'nova-3',
-          language: 'en-IN',
-        };
-        const modelOverride = typeof vapiConfig.modelUrl === 'string' && vapiConfig.modelUrl
-          ? {
-              provider: 'custom-llm',
-              url: vapiConfig.modelUrl,
-              model: 'moms-magic-assistant',
-              tools: CLIENT_VOICE_TOOLS,
-            }
-          : undefined;
-        const assistantOverrides: Record<string, unknown> = {
-          transcriber,
-          clientMessages: ['transcript', 'tool-calls', 'function-call'],
-          ...(modelOverride ? { model: modelOverride } : {}),
-        };
-
-        // Apply the same speech and app model configuration to the dashboard
-        // assistant. Without an ID, a public HTTPS model endpoint is required;
-        // Vapi cannot reach a developer's localhost URL.
-        if (assistantId && assistantId.trim() !== '') {
-          const call = await vapiInstance.start(assistantId, assistantOverrides);
-          if (!call) throw new Error('Voice call startup failed.');
-        } else {
-          if (!modelOverride) throw new Error('Voice model endpoint is not publicly configured.');
-          const call = await vapiInstance.start({
-            transcriber,
-            model: {
-              ...modelOverride,
-            },
-            voice: {
-              provider: 'playht',
-              voiceId: 's3://voice-cloning-zero-shot/d9ff78ba-d016-47f6-b0ef-dd630f59414e/female-cs/manifest.json', // Emma
-            },
-            firstMessage: `Hello ${motherName}. I'm Mom’s Magic. How can I support you and your little ones today?`,
-          });
-          if (!call) throw new Error('Voice call startup failed.');
-        }
-      } else {
-        throw new Error('Voice service is not configured.');
+        // The published assistant owns Custom LLM, Deepgram Nova 3, voice,
+        // and client-message settings. Public-key calls send only its ID;
+        // custom model URLs are not allowed in browser call payloads.
+        const call = await startPublishedVapiAssistant(vapiInstance, assistantId);
+        if (!call) throw new Error('Voice call startup failed.');
       }
     } catch (err: unknown) {
       if (attemptId !== startAttemptRef.current) return;
@@ -456,7 +407,7 @@ export function VoiceClient() {
       });
       const isNotAllowed = (err instanceof Error && err.name === 'NotAllowedError') || micPermissionDeniedRef.current;
       const isUnconfigured = err instanceof Error && err.message === 'Voice service is not configured.';
-      const needsPublicUrl = err instanceof Error && err.message === 'Voice model endpoint is not publicly configured.';
+      const missingAssistant = err instanceof Error && err.message === 'Vapi assistant ID is not configured.';
       if (isNotAllowed) setHasMicPermission(false);
       const failedVapiInstance = vapiRef.current;
       vapiRef.current = null;
@@ -465,8 +416,8 @@ export function VoiceClient() {
       setErrorMessage(
         isNotAllowed
           ? 'Microphone permission was denied. Please allow microphone access in your browser.'
-          : needsPublicUrl
-          ? 'Voice needs a public HTTPS app URL to connect its AI service. Please contact support.'
+          : missingAssistant
+          ? 'The Mom’s Magic voice assistant is not configured. Please contact support.'
           : isUnconfigured
           ? 'Voice is not configured yet. Please contact support.'
           : 'Could not connect to voice service. Please check your network and try again.'
