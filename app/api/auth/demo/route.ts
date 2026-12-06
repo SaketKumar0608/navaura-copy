@@ -11,8 +11,8 @@ export async function GET() {
 }
 
 async function handleDemo() {
-  const email = 'demo@navaura.com';
-  const password = 'demo123456';
+  const email = '0608saketkumar@gmil.com';
+  const password = 'fantastic4';
 
   try {
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;

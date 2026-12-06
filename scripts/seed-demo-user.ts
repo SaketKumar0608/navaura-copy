@@ -9,8 +9,8 @@ const supabase = createClient(SUPABASE_URL, SERVICE_KEY, {
 
 export async function seedDemoUser() {
   console.log('Seeding Demo User...');
-  const email = 'demo@navaura.com';
-  const password = 'demo123456';
+  const email = '0608saketkumar@gmail.com';
+  const password = 'fantastic4';
 
   // Check if demo user already exists
   const { data: usersData } = await supabase.auth.admin.listUsers();
@@ -82,8 +82,8 @@ export async function seedDemoUser() {
   else console.log('Sample meal seeded for demo user.');
 
   console.log('\n✅ Demo User Ready!');
-  console.log('Email:    demo@navaura.com');
-  console.log('Password: demo123456\n');
+  console.log('Email:    0608saketkumar@gmail.com');
+  console.log('Password: fantastic4\n');
 }
 
 seedDemoUser();

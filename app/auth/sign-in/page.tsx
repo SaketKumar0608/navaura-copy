@@ -44,7 +44,7 @@ export default function SignInPage() {
       if (!res.ok || !data.success) throw new Error(data.error || 'Demo init failed');
 
       const supabase = createClient();
-      await supabase.auth.signInWithPassword({ email: 'demo@navaura.com', password: 'demo123456' });
+      await supabase.auth.signInWithPassword({ email: '0608saketkumar@gmail.com', password: 'fantastic4' });
       window.location.href = '/dashboard';
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in with demo account.');
@@ -94,7 +94,7 @@ export default function SignInPage() {
               <Sparkles className="h-3.5 w-3.5 text-[#EBC5D7]" />
               {demoLoading ? 'Launching Demo Mode...' : '✨ One-Click Demo Mode — Enter Instantly'}
             </button>
-            <p className="text-[10px] text-[#827779]">demo@navaura.com / demo123456</p>
+            <p className="text-[10px] text-[#827779]">0608saketkumar@gmail.com / fantastic4</p>
           </div>
 
           <div className="relative flex items-center justify-center">
@@ -116,7 +116,7 @@ export default function SignInPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="demo@navaura.com"
+                placeholder="0608saketkumar@gmail.com"
                 className="w-full rounded-2xl border border-white/90 bg-white/80 px-4 py-2.5 text-xs text-[#292628] focus:bg-white focus:outline-none shadow-xs transition"
               />
             </div>
