@@ -11,7 +11,7 @@ export async function GET() {
 }
 
 async function handleDemo() {
-  const email = '0608saketkumar@gmil.com';
+  const email = '0608saketkumar@gmail.com';
   const password = 'fantastic4';
 
   try {

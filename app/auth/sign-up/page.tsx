@@ -124,7 +124,7 @@ export default function SignUpPage() {
               <Sparkles className="h-3.5 w-3.5 text-[#EBC5D7]" />
               {demoLoading ? 'Launching Demo...' : '✨ One-Click Demo Mode — Enter Instantly'}
             </button>
-            <p className="text-[10px] text-[#827779]">0608saketkumar@gmail.com.com / fantastic4</p>
+            <p className="text-[10px] text-[#827779]">0608saketkumar@gmail.com / fantastic4</p>
           </div>
 
           <div className="relative flex items-center justify-center">
